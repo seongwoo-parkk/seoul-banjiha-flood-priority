@@ -5,7 +5,8 @@
      - urls, goal, run, service, scope, ai, license 블록은 이 파일에서 직접 고친다. c12_readme.py는 이 블록이 비어 있지 않은지만 본다. -->
 
 <!-- BEGIN:urls -->
-- 서비스 주소·공개 저장소 주소: 공개할 때 적습니다.
+- 서비스: https://seoul-banjiha-flood-priority.pages.dev/ (Cloudflare Pages, 이 저장소 `main` 브랜치의 `web/`을 배포)
+- 공개 저장소: https://github.com/seongwoo-parkk/seoul-banjiha-flood-priority
 <!-- END:urls -->
 
 ## 목표
