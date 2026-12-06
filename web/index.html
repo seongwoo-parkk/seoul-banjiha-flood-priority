@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서울 반지하 침수 점검 우선순위</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<header class="top">
+  <p class="brand">서울 반지하 침수 점검 우선순위</p>
+  <!-- 탭 막대와 하위 내비. main.js가 링크 href를 지금 상태의 해시로 바꾸고, 현재 탭·절 링크에 aria-current(값 page)를 붙이고,
+       현재 탭의 하위 내비만 보인다(아래 hidden은 첫 화면 s3 기준의 초기값). 탭 구성·순서는 state.js TABS와 같다 -->
+  <nav id="tabs" aria-label="화면 구분">
+    <a href="#s3" data-tab="official">담당자용</a>
+    <a href="#s1" data-tab="intro">서비스 소개·검증</a>
+  </nav>
+  <nav class="subnav" data-tab-nav="official" aria-label="담당자용 메뉴">
+    <ul>
+      <li><a href="#s3" data-section="s3">점검 순위</a></li>
+      <li><a href="#s4" data-section="s4">동별 현황</a></li>
+    </ul>
+  </nav>
+  <nav class="subnav" data-tab-nav="intro" aria-label="서비스 소개·검증 메뉴" hidden>
+    <ol>
+      <li><a href="#s1" data-section="s1">① 호우마다 다른 피해 지역</a></li>
+      <li><a href="#s2" data-section="s2">② 현재 대응과 빈틈</a></li>
+      <li><a href="#s7" data-section="s7">③ 지표</a></li>
+      <li><a href="#s8" data-section="s8">④ 공간분석</a></li>
+      <li><a href="#s5" data-section="s5">⑤ 예측·검증</a></li>
+      <li><a href="#s9" data-section="s9">⑥ 강우 시나리오 분석</a></li>
+      <li><a href="#s6" data-section="s6">⑦ 한계·시사점</a></li>
+    </ol>
+  </nav>
+</header>
+
+<div class="bands">
+  <noscript><p class="band band-error">이 서비스는 JavaScript를 켜야 볼 수 있습니다.</p></noscript>
+  <div id="error-band" class="band band-error" role="alert" hidden></div>
+  <div id="warning-band" class="band band-warning" role="status" hidden></div>
+  <p id="tiles-notice" class="band band-notice" role="status" hidden></p>
+</div>
+
+<main>
+  <!-- 절은 모두 숨긴 채로 두고, main.js가 첫 화면을 그릴 때 현재 절만 보인다(자료 오류 때는 오류 띠만 보인다).
+       절 id는 옛 해시를 받도록 그대로 두었다. 담당자용 탭 = s3·s4, 서비스 소개·검증 탭 = s1 s2 s7 s8 s5 s9 s6(수업 서사 순서. 이 파일에서도 소개 절끼리는 이 순서다) -->
+  <section id="s1" aria-labelledby="s1-title" hidden>
+    <h1 id="s1-title">① 호우마다 다른 피해 지역</h1>
+    <p class="goal">이 서비스는 구청·동 주민센터의 반지하 침수 대응 담당자가 우기 전 점검과 호우특보 뒤 사전 연락을 할 때, 구 안의 어느 100m 구역부터 할지 정하도록 돕는 의사결정 지원 도구입니다. 지금은 침수 이력 명단과 자치구 단위 예보에 기대고 있어 구 안 순서를 정할 공개 기준이 없습니다. 같은 점검 범위에서 실제 피해 기록을 무작위·단순 규칙·과거 이력 순서보다 많이 포함하는지로 성과를 검증합니다(⑤).</p>
+    <!-- 한계 문장을 사실 문장보다 먼저 둔다. 사실 문장 수치·예보 구 이름·지도·범례는 view_story.js가 story.json·records.json·gu.geojson에서 채운다 -->
+    <p class="limits">침수 기록은 서울시 침수흔적도(피해 접수·조사 위치) 안에 든 반지하 주택 수이며 가구 수가 아닙니다. 2022년 기록은 남부 6개 구가 주민 신청, 나머지 구가 서울시 조사이고, 2025년 기록은 재난지원금·풍수해보험금 접수 위치라 해마다 기록 방식이 다릅니다.</p>
+    <ul id="s1-facts" class="facts"></ul>
+    <p class="note">2025년 침수예보가 난 9개 구(언론 보도): <span id="s1-forecast-gu"></span>. <a class="src" href="https://www.dailian.co.kr/news/view/1535470" target="_blank" rel="noopener noreferrer">[데일리안 2025.08.13]</a></p>
+    <div class="s1-maps">
+      <figure class="gu-map" data-wave="2022"><figcaption>2022년 호우 구별 침수 기록</figcaption></figure>
+      <figure class="gu-map" data-wave="2025"><figcaption>2025년 8월 13일 호우 구별 침수 기록</figcaption></figure>
+    </div>
+    <div id="s1-legend" class="legend"></div>
+    <p class="note">작은 수가 드러나지 않도록 1–4건은 범위로 표시하고, 합계로 거꾸로 계산될 수 있는 값은 '비공개'로 표시합니다.</p>
+    <p class="note">배경지도 없이 구 경계만 그렸습니다. 반지하 주택은 지하층에 사람이 사는 건물이 있는 필지(땅) 수이며 가구 수가 아닙니다.</p>
+  </section>
+  <section id="s2" aria-labelledby="s2-title" hidden>
+    <h1 id="s2-title">② 현재 대응과 빈틈</h1>
+    <p class="limits">아래 서울시 대응 내용은 공개 보도·설명자료에서 옮긴 것이며, 자치구별 실제 점검·연락 방식은 확인하지 않았습니다.</p>
+    <!-- 1차 자료 수치는 출처 링크와 함께 여기에 적는다(출처 확인 2026-11-30·12-06). 링크 라벨 날짜는 0을 채워 쓰고, 게시일이 아니라 수정일이면 "수정"을 붙인다. 패널 계산 수치 하나는 view_story.js가 story.json에서 채운다 -->
+    <div class="s2-grid">
+      <section class="s2-col" aria-labelledby="s2-before">
+        <h2 id="s2-before">비 오기 전</h2>
+        <p>서울시는 반지하 약 22만 호를 육안조사해 침수 위험과 시설 필요성을 4단계로 나누고 주거안전망시스템에 기록합니다. <a class="src" href="https://news.seoul.go.kr/citybuild/archives/520374" target="_blank" rel="noopener noreferrer">[서울시 2023.05.16 수정]</a></p>
+        <p>침수방지시설 설치 대상 28,537호 중 19,700호(약 69%, 직접 계산)는 과거 침수 이력을 기준으로 정했습니다. <a class="src" href="https://mediahub.seoul.go.kr/archives/2011473" target="_blank" rel="noopener noreferrer">[서울시 설명자료 2024.06.17]</a></p>
+        <p class="note">아래 '과거 침수 주택 명단'은 2020–24년 기록이 있는 반지하 주택을 이 서비스가 직접 모은 것으로, 서울시의 침수 이력 명단과 다릅니다.</p>
+        <p>과거 침수 주택 명단만 점검했다면 2025년 기록의 <span class="fact" data-fact="history_list_capture_2025"></span>만 찾을 수 있었습니다(자체 계산).</p>
+      </section>
+      <section class="s2-col" aria-labelledby="s2-day">
+        <h2 id="s2-day">예보 당일</h2>
+        <p>침수예보는 강우·도로 수위 측정값이 기준을 넘으면 자치구 단위로 발령됩니다(2023년 서울시 자료: 시간당 55mm, 15분 20mm, 도로 침수심 15cm 중 하나). <a class="src" href="https://news.seoul.go.kr/env/archives/522983" target="_blank" rel="noopener noreferrer">[서울시 2023.03.10 수정]</a></p>
+        <p>2026년부터는 시간당 72mm 이상의 극한호우가 오면 자치구가 즉시 상황판단회의를 열고 침수경보 긴급재난문자를 보냅니다. <a class="src" href="https://mediahub.seoul.go.kr/archives/2018238" target="_blank" rel="noopener noreferrer">[서울시 미디어허브 2026.05.21]</a></p>
+        <p>침수예보 단계에서는 동행파트너가 재해약자 가구를 방문하고 연락 체계를 유지합니다(2025년 재해약자 1,130가구). <a class="src" href="https://news.seoul.go.kr/env/archives/204" target="_blank" rel="noopener noreferrer">[서울시 2026.04.08 수정]</a></p>
+      </section>
+      <section class="s2-col" aria-labelledby="s2-gap">
+        <h2 id="s2-gap">빈틈</h2>
+        <p>확인한 자료에서 대응 단위는 자치구(침수예보)와 개별 가구(동행파트너)입니다.</p>
+        <p class="gap">구 안에서 침수 이력 밖의 조건으로 구역 순서를 정하는 공개 기준은 없습니다.</p>
+        <!-- 화면 이동 링크(출처 링크가 아니라 출처 클래스 src를 달지 않는다). main.js가 href를 지금 상태의 #s3 해시로 바꾼다 -->
+        <p><a href="#s3" data-goto="s3">담당자용 점검 순위</a>에서 구 안의 100m 구역 순서를 볼 수 있습니다.</p>
+      </section>
+    </div>
+    <p class="note">출처 링크는 새 창으로 열립니다. 출처 확인 2026-11-30·12-06.</p>
+  </section>
+  <!-- ③④: 처음 들어갈 때 view_evidence.js가 evidence 파일을 한 번 받아 아래 근거 자리를 채운다(한계 문단이 첫 문단).
+       evidence 표는 절별 묶음(figure.ev-table, 절 id를 단 속성)으로 감싼다. 파일이 없으면 그 자리에 안내 문구가 남는다 -->
+  <section id="s7" aria-labelledby="s7-title" hidden>
+    <h1 id="s7-title">③ 지표</h1>
+    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+  </section>
+  <section id="s8" aria-labelledby="s8-title" hidden>
+    <h1 id="s8-title">④ 공간분석</h1>
+    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+  </section>
+  <section id="s3" aria-labelledby="s3-title" hidden>
+    <h1 id="s3-title">반지하 침수 사전 점검 순위</h1>
+    <!-- 머리 아래 줄·사용 시점·고정 안내·점검 범위·강우 시나리오 메뉴·지도 색 보기 문구는 view_scenario.js가 고정 문구 상수로 채운다 -->
+    <p id="s3-subheader" class="subheader"></p>
+    <!-- 입력: 대상 구, 점검 범위(최우선까지·우선까지·차순위까지), 강우 시나리오(선택 메뉴, 기본 적용 안 함) -->
+    <div class="s3-controls">
+      <div class="ctl">
+        <label for="s3-gu" class="ctl-title">대상 구</label>
+        <select id="s3-gu"></select>
+      </div>
+      <fieldset id="s3-budget" class="ctl">
+        <legend id="s3-budget-label" class="ctl-title"></legend>
+      </fieldset>
+      <div class="ctl">
+        <label for="s3-rain" id="s3-rain-label" class="ctl-title"></label>
+        <select id="s3-rain"></select>
+      </div>
+    </div>
+    <!-- 가상 강우 집중일 때만 보인다. 슬라이더 범위는 view_scenario.js가 scenario.STORM으로 채운다 -->
+    <div id="s3-storm-input" class="s3-sub" hidden>
+      <div class="ctl">
+        <label for="s3-peak">중심 강우(mm)</label>
+        <input id="s3-peak" type="range">
+        <output id="s3-peak-out" for="s3-peak"></output>
+      </div>
+      <div class="ctl">
+        <label for="s3-radius">비 구름 반경(km)</label>
+        <input id="s3-radius" type="range">
+        <output id="s3-radius-out" for="s3-radius"></output>
+      </div>
+      <button type="button" id="s3-storm-gu">강우 중심을 고른 구 가운데로</button>
+      <p class="note">반경: 비가 중심 강우와 평소 비(10mm)의 중간까지 약해지는 거리입니다.</p>
+      <p class="note">구역이 없는 곳을 누르거나 중심 표지를 끌면 강우 중심이 옮겨지고, 구역을 누르면 구역 상세가 열립니다.</p>
+    </div>
+    <div class="s3-grid">
+      <div class="s3-mapcol">
+        <div id="s3-notices" class="notices" role="status" hidden></div>
+        <!-- 강우 시나리오 적용 중에만 보인다(점검 순위·강우 분포) -->
+        <fieldset id="s3-view" class="ctl ctl-row" hidden>
+          <legend id="s3-view-label" class="ctl-title"></legend>
+        </fieldset>
+        <p id="s3-status" class="card-status" role="status" hidden></p>
+        <div class="map-row">
+          <div class="map-wrap">
+            <div id="map" class="map" role="region" aria-label="100m 구역 점검 순위 지도"></div>
+            <p id="s3-map-tag" class="tag map-tag" hidden></p>
+          </div>
+          <div id="s3-legend" class="legend"></div>
+        </div>
+        <p class="note">반지하 주택은 지하층에 사람이 사는 건물이 있는 필지(땅) 수이며 가구 수가 아닙니다.</p>
+        <p class="note">2010·2011년 침수 위치와의 거리는 순서를 정하는 데만 쓰며, 침수 위험 명단이 아닙니다.</p>
+      </div>
+      <div class="panel">
+        <!-- 오른쪽 칸: 고정 안내 → 구역 상세 패널 → 사용 시점. 고정 안내(우선 대응 가구 등)를 맨 위에 두어 넓은 화면에서 패널을 열어도
+             첫 화면에 남게 한다(최종 검토 Important 2). 지도 위 전체 폭에 두지 않는다(지도가 낮아져 1536×864에서 입력을 연 지도가 첫 화면을 넘는다) -->
+        <ul id="s3-fixed" class="fixed-notices" aria-label="고정 안내"></ul>
+        <!-- 구역 상세 패널: 지도 구역이나 아래 구역 목록 항목을 누르면 view_panel.js가 제목·행·단추 글자를 채우고 연다(행 표지 속성 이름은
+             smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다). 넓은 화면은 이 칸의 고정 안내 바로 아래, 좁은 화면(900px 이하)은 화면 아래 시트.
+             닫기 단추·Esc로 닫는다. 복사가 막히면 아래 글상자에 구역 문안을 선택 상태로 둔다 -->
+        <aside id="zone-panel" class="zone-panel" aria-labelledby="zone-panel-title" hidden>
+          <div class="zp-head">
+            <h2 id="zone-panel-title" class="zp-title" tabindex="-1"></h2>
+            <button type="button" id="zone-close" class="zp-close"></button>
+          </div>
+          <p id="zone-panel-notice" class="zp-notice" hidden></p>
+          <dl id="zone-panel-rows" class="zp-rows"></dl>
+          <div class="zp-actions">
+            <button type="button" id="zone-copy"></button>
+          </div>
+          <p id="zone-copy-status" class="copy-status" role="status" aria-live="polite"></p>
+          <textarea id="zone-copy-fallback" class="copy-fallback" rows="8" readonly aria-label="복사할 구역 문안" hidden></textarea>
+        </aside>
+        <div class="usage">
+          <h2 id="s3-usage-title"></h2>
+          <ul id="s3-usage"></ul>
+        </div>
+      </div>
+    </div>
+    <!-- 동 주민센터별 점검 대상: view_list.js가 제목·단추 글자·표를 채운다(동마다 표 줄 하나와, 범위 안 구역이 있으면
+         펼치는 구역 목록 줄. smoke가 페이지 HTML에서 동 줄 표지 속성을 세므로 이 주석에 그 이름을 적지 않는다).
+         칸 파일을 받기 전·받지 못했을 때는 숨긴다. 복사가 막히면 아래 글상자에 문안을 선택 상태로 둔다 -->
+    <section id="s3-list" class="s3-list" aria-labelledby="s3-list-title" hidden>
+      <div class="list-head">
+        <h2 id="s3-list-title"></h2>
+        <div class="list-actions">
+          <button type="button" id="s3-copy-list"></button>
+          <button type="button" id="s3-print"></button>
+        </div>
+      </div>
+      <p id="s3-list-scope" class="caption"></p>
+      <div class="table-scroll">
+        <table id="s3-list-table" class="dong-list" aria-labelledby="s3-list-title"></table>
+      </div>
+      <div class="list-actions list-foot">
+        <button type="button" id="s3-copy-plan"></button>
+      </div>
+      <p id="s3-copy-status" class="copy-status" role="status" aria-live="polite"></p>
+      <textarea id="s3-copy-fallback" class="copy-fallback" rows="8" readonly aria-label="복사할 문안" hidden></textarea>
+    </section>
+    <!-- 인쇄 전용 블록(화면에서는 숨기고 인쇄에서만 보인다. 인쇄에서는 이 블록 밖의 #s3 내용·머리·띠·바닥글을 숨긴다).
+         머리·머리 아래 줄·고정 안내·범례 글자는 view_scenario.js, 범위 줄·강우 시나리오 표지·동별 범위 안 구역 목록은 view_list.js가 채운다 -->
+    <div id="s3-print-block" class="print-only">
+      <h2 id="s3-print-title" class="print-title"></h2>
+      <p id="s3-print-sub" class="print-sub"></p>
+      <p id="s3-print-scope" class="print-scope"></p>
+      <p id="s3-print-tag" class="print-tag" hidden></p>
+      <ul id="s3-print-notices" class="print-notices"></ul>
+      <p id="s3-print-legend" class="print-legend"></p>
+      <div id="s3-print-list"></div>
+    </div>
+  </section>
+  <section id="s4" aria-labelledby="s4-title" hidden>
+    <h1 id="s4-title">동별 현황</h1>
+    <!-- 동별 현황 카드(점검 대상·주민 구성·과거 침수 기록·구역 목록과 동 안 100m 구역 지도)는 view_dong.js가 이 절 끝에 붙인다.
+         고른 동이 없거나 없는 동 코드면 카드를 빼고 아래 안내만 보인다(안내 문장은 view_dong.js CARD_TEXT.empty와 같다.
+         smoke가 페이지 HTML에서 구역 목록 항목 표지 속성을 세므로 이 주석에 그 이름을 적지 않는다) -->
+    <p id="s4-empty" class="placeholder">점검 순위 화면의 동 주민센터별 목록에서 동을 고르면 동별 현황이 열립니다.</p>
+  </section>
+  <!-- ⑤⑥⑦: ③④와 같이 처음 들어갈 때 view_evidence.js가 근거 자리를 채운다(⑦은 받는 파일 없이 한계·시사점 목록을 그린다) -->
+  <section id="s5" aria-labelledby="s5-title" hidden>
+    <h1 id="s5-title">⑤ 예측·검증</h1>
+    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+  </section>
+  <section id="s9" aria-labelledby="s9-title" hidden>
+    <h1 id="s9-title">⑥ 강우 시나리오 분석</h1>
+    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+  </section>
+  <section id="s6" aria-labelledby="s6-title" hidden>
+    <h1 id="s6-title">⑦ 한계·시사점</h1>
+    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>지형 값(주변보다 낮은 정도·경사)은 FABDEM V1-2에서 계산했으며 CC BY-NC-SA 4.0을 따릅니다(Hawker et al. 2022).</p>
+  <!-- FABDEM 출처는 위 문장에 있다. main.js는 meta.attribution 중 출처 이름이 바닥글에 이미 있는 문구를 덧붙이지 않는다 -->
+  <p id="crs">좌표계: 분석 EPSG:5179(UTM-K), 지도 표시 EPSG:3857(웹 메르카토르)</p>
+  <ul id="attribution" class="foot-sources" aria-label="자료 출처">
+    <li>행정동 경계(vuski/admdongkor ver20220701)</li>
+    <li>서울 열린데이터광장</li>
+    <li>배경지도: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</li>
+  </ul>
+</footer>
+
+<script src="vendor/leaflet-1.9.4/leaflet.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

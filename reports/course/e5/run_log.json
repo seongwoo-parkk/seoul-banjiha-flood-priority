@@ -1,0 +1,108 @@
+{
+  "step": "e5",
+  "time": "2026-12-06T09:20:28+09:00",
+  "packages": {
+    "python": "3.12.13",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "pyarrow": "25.0.0",
+    "geopandas": "1.1.4",
+    "scikit-learn": "1.9.1",
+    "lightgbm": "4.7.0",
+    "shap": "0.54.1",
+    "esda": "2.10.0",
+    "libpysal": "4.15.1",
+    "matplotlib": "3.11.0"
+  },
+  "seed": 20261128,
+  "inputs": [
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/unit_key.csv.gz",
+      "sha256": "1b45786ca862c84d7440b5180cad47c2171be8a7df001bccd4c2a9e2c96cf45c"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/panel_base_P4.csv.gz",
+      "sha256": "abb16e168808edf751c39b3969e223116be46dcb520ae36efc157d77917f27b0"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/panel_long.csv.gz",
+      "sha256": "a2f4ecd1f596bb391e1bb69f19030f0be132dfe018afd4fdf0ad953e1f31c36b"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/unit_terrain.csv.gz",
+      "sha256": "e92d086a1567dd91f9fe71f7f926da0802dc060f92619d279cfc0ab58dbd37f4"
+    },
+    {
+      "path": "data/processed/course/unit_static.parquet",
+      "sha256": "8537052a1f95348e2c7d4b2c2e2c9f9aad60c85f94d44317bcfe7b693c9d5dd5"
+    },
+    {
+      "path": "data/processed/course/event_rain.parquet",
+      "sha256": "7ce8d7b60349977883e336a59c3cf023f3823a3cd4831848132c789e34ef0e11"
+    },
+    {
+      "path": "data/processed/course/models/g1_full.txt",
+      "sha256": "3b6e706db092657610222461b358c5a8264bb8242f1e26572b6309f091ca6787"
+    },
+    {
+      "path": "reports/course/e2/selection.json",
+      "sha256": "77c483a62b780f2c451c7a85c475b3b073fda41ab40648527dc9638828d99d45"
+    },
+    {
+      "path": "data/raw/admdong/HangJeongDong_ver20220701.geojson",
+      "sha256": "f1b3c582a72ef2d7fe3924a44ecab18dd316598568d366a870701ec8e1cef3ba"
+    }
+  ],
+  "git_head": "830fd11a4069a61f2e10039feaccff35bcd187ed",
+  "extra": {
+    "script": "scripts/course/c05_indicators.py",
+    "outputs": [
+      "reports/course/e5/dong_indicators.csv",
+      "reports/course/e5/indicator_cards.json",
+      "reports/course/e5/validity.csv",
+      "reports/course/fig/e5_flq60.png"
+    ],
+    "private_outputs": [
+      "data/processed/course/pref.json",
+      "data/processed/course/tables/dong_curve.parquet",
+      "data/processed/course/tables/cell_curve.parquet",
+      "data/processed/course/tables/dong_preset.parquet",
+      "data/processed/course/tables/cell_preset.parquet",
+      "data/processed/course/tables/dong_rain.parquet",
+      "data/processed/course/tables/cell_rain.parquet",
+      "data/processed/course/tables/gu_rain.parquet",
+      "data/processed/course/tables/cell_major.parquet"
+    ],
+    "service_model": "G1",
+    "reference_note": "쟁점 9: flq_gu60·flq_seoul60·s_gu60의 구·서울 평균은 공개 동(P4 30필지 이상) 필지로 구한다. idx는 계약 P_ref(서울 P4 필지 전체)로 나눈다. 취약 분위수는 403개 동 전체",
+    "share_label": "구 안 위험 점유율(쟁점 4)",
+    "validity_wave": 2022,
+    "n_dong": 403,
+    "n_dong_public": 384,
+    "n_cell": 18543,
+    "n_cell_eligible": 12191,
+    "checks": {
+      "dong_rows": true,
+      "cell_rows": true,
+      "cells_eligible": true,
+      "gu_rain_rows": true,
+      "cell_n_matches": true,
+      "idx_monotone": true,
+      "idx_positive": true,
+      "idx60_mean_one": true,
+      "dong_static_constant": true,
+      "dong_boundary": true,
+      "public_rows": true,
+      "public_cols": true,
+      "flq_gu60_mean_one": true,
+      "flq_seoul60_mean_one": true,
+      "s_gu60_sum_one": true,
+      "cards": true,
+      "share_label": true,
+      "validity_cols": true,
+      "no_identifiers": true,
+      "fig_size": true
+    },
+    "seconds": 8
+  }
+}

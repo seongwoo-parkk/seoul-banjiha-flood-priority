@@ -1,0 +1,74 @@
+# 프로젝트 단일 설정. 스크립트는 src/floodrisk/config.py 를 통해서만 읽는다.
+
+[project]
+name = "seoul_flood_banjiha"
+title = "반지하 침수 대응 우선순위 지도"
+crs = "EPSG:5179"            # 모든 거리·면적 계산 좌표계 (KGD2002 / Unified CS)
+
+[grid]
+cell_m = 100                 # 기본 분석 단위
+compare_cells_m = [500]      # MAUP 비교용. 100m 셀이 정확히 포함되도록 배수로 둔다
+# 셀 좌하단 좌표(x0, y0)는 cell_m 의 배수. cell_id = f"{x0}_{y0}"
+
+[events.train]               # 학습 사건
+name = "2022년 8월 집중호우"
+start = "2022-08-08"
+end = "2022-08-17"
+trace_year = 2022
+
+[events.test]                # 시간 외삽 시험 사건
+name = "2025년 8월 13일 호우"
+start = "2025-08-13"
+end = "2025-08-14"
+trace_year = 2025
+
+[paths]
+raw = "data/raw"             # 원자료(불변, 배포본 그대로)
+external = "data/external"   # 외부 참고 통계
+interim = "data/interim"     # 정제·중간 산출
+processed = "data/processed" # 분석용 최종 테이블
+audit = "reports/audit"
+figures = "reports/figures"
+web_data = "web/data"        # 배포용(작게 줄인) 파일만
+course_proc = "data/processed/course"
+course_rep = "reports/course"
+
+[course]
+seed = 20261128
+forecast_gu_2025 = ["강서구", "은평구", "서대문구", "마포구", "종로구", "노원구", "도봉구", "강북구", "성북구"]
+claim_gu_2022 = ["관악구", "동작구", "구로구", "금천구", "서초구", "강남구"]
+pilot_gu = "은평구"
+dong_min_p4 = 30
+cell_min_p4 = 5
+mask_range = [1, 4]
+strata_min_pos = 30
+val22_min_pos = 50
+sign_min_records = 20
+budgets = [0.05, 0.10, 0.20]
+rain_fixed_mm = 60.0
+rain_grid_mm = [10, 120, 5]
+spline_knots = [25.0, 40.0, 60.0, 80.0, 100.0, 115.0]
+slope_clip_q = 0.99
+n_perm = 10000
+lisa_perm = 999
+shap_neg_n = 50000
+window_e1_2025 = ["2025-08-13 00:00", "2025-08-14 12:00"]
+window_preset_2022 = ["2022-08-08 00:00", "2022-08-09 12:00"]
+select_se_mult = 2.0
+select_min_wins = 10
+
+[course.g1]
+learning_rate = 0.05
+num_leaves = [7, 15]
+min_child_samples = [100, 500]
+n_estimators = [50, 100, 200, 300, 450, 600]
+
+[course.g2]
+learning_rate = 0.05
+num_leaves = 15
+min_child_samples = 100
+n_estimators = 300
+
+[course.l1]
+C = 1.0
+max_iter = 3000

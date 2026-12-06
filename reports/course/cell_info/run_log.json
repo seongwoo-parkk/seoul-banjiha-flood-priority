@@ -1,0 +1,145 @@
+{
+  "step": "cell_info",
+  "time": "2026-12-06T07:17:02+09:00",
+  "packages": {
+    "python": "3.12.13",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "pyarrow": "25.0.0",
+    "geopandas": "1.1.4",
+    "scikit-learn": "1.9.1",
+    "lightgbm": "4.7.0",
+    "shap": "0.54.1",
+    "esda": "2.10.0",
+    "libpysal": "4.15.1",
+    "matplotlib": "3.11.0"
+  },
+  "seed": 20261128,
+  "inputs": [
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/unit_key.csv.gz",
+      "sha256": "1b45786ca862c84d7440b5180cad47c2171be8a7df001bccd4c2a9e2c96cf45c"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/panel_base_P4.csv.gz",
+      "sha256": "abb16e168808edf751c39b3969e223116be46dcb520ae36efc157d77917f27b0"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/panel_long.csv.gz",
+      "sha256": "a2f4ecd1f596bb391e1bb69f19030f0be132dfe018afd4fdf0ad953e1f31c36b"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/unit_terrain.csv.gz",
+      "sha256": "e92d086a1567dd91f9fe71f7f926da0802dc060f92619d279cfc0ab58dbd37f4"
+    },
+    {
+      "path": "data/raw/building_register/건축물대장_표제부_202610.zip",
+      "sha256": "dfab53ee7e07e37f31477d6190b4718564dd860b0de91627e7a4b16562216b7a"
+    },
+    {
+      "path": "data/processed/course/unit_static.parquet",
+      "sha256": "8537052a1f95348e2c7d4b2c2e2c9f9aad60c85f94d44317bcfe7b693c9d5dd5"
+    },
+    {
+      "path": "data/processed/course/tables/dong_curve.parquet",
+      "sha256": "af98aaf7b6a4b71edb7f4d539c26b7f3c640a79198393edd9b5d8d82e2f206ca"
+    },
+    {
+      "path": "data/processed/course/tables/dong_preset.parquet",
+      "sha256": "bbbdd6234f37d4ee2e7b8bfa6cde08c45ca2e02b36184775ba8dfa287ccfb3b7"
+    },
+    {
+      "path": "data/processed/course/tables/dong_rain.parquet",
+      "sha256": "219692c279388d00b37a7540df37befef7bc9b48dd966167e0f68c2ccdd48d5b"
+    },
+    {
+      "path": "data/processed/course/tables/cell_curve.parquet",
+      "sha256": "8e804ef7a07db8ed1b843ab0d508dee1ca42a7cfb7356bb700ef2e78733f3c3d"
+    },
+    {
+      "path": "data/processed/course/tables/cell_preset.parquet",
+      "sha256": "78bbb9bb38a5bea8e95d2a923faa61e5a785dd0274cb689f0080879d0c74c621"
+    },
+    {
+      "path": "data/processed/course/tables/cell_rain.parquet",
+      "sha256": "3a602c3fde5c96b01665a8e072790a449093e5a9a55d3e8ca623e33e350792f4"
+    },
+    {
+      "path": "data/processed/course/tables/gu_rain.parquet",
+      "sha256": "f008947b8f87cc59abf24671f63ed709c6cffce9ba6a267463bc0010d87880d3"
+    },
+    {
+      "path": "data/processed/course/tables/cell_major.parquet",
+      "sha256": "d3a6e31d4dac0320979e8399807f588b04babed264e95dd3d7d5b905b31ecacc"
+    },
+    {
+      "path": "reports/course/e5/dong_indicators.csv",
+      "sha256": "d9b774b4bbbbd47881c51bf50e6b184bf941bd70816fdbb1c45e8e894458dcf0"
+    },
+    {
+      "path": "data/raw/admdong/HangJeongDong_ver20220701.geojson",
+      "sha256": "f1b3c582a72ef2d7fe3924a44ecab18dd316598568d366a870701ec8e1cef3ba"
+    }
+  ],
+  "git_head": "9ded150edaf176666c35ea053c47fe49212b7fc3",
+  "extra": {
+    "script": "scripts/course/c11_cell_info.py",
+    "out": "reports/course/web/cell_info.csv",
+    "title_read": {
+      "encoding": "utf-8",
+      "rows_all": 8066413,
+      "rows_seoul": 584015,
+      "layout": {
+        "rows": 1000,
+        "sgg_5digit": 1000,
+        "bjd_5digit": 1000,
+        "jibun_seoul": 1000,
+        "road_nonempty": 901,
+        "road_seoul": 901,
+        "road_parsed": 901,
+        "bjd_parsed": 995
+      }
+    },
+    "title_seoul_rows_with_key": 583486,
+    "p4_title_match_rate": 1.0,
+    "p4_title_match_rate_public_cells": 1.0,
+    "n_p4": 207142,
+    "n_cells_public": 12184,
+    "label_shares": {
+      "road": 0.981615,
+      "bjd_only": 0.018385,
+      "none": 0.0
+    },
+    "fact_ranges": {
+      "units": [
+        1.0,
+        803.0
+      ],
+      "elev_m": [
+        -52.0,
+        54.0
+      ],
+      "slope_deg": [
+        0.0,
+        14.7
+      ],
+      "apr_year": [
+        1956.0,
+        2018.0
+      ],
+      "grnd": [
+        1.0,
+        8.0
+      ],
+      "units_mean": [
+        0.0,
+        134.0
+      ],
+      "d1011_m": [
+        0.0,
+        3140.0
+      ]
+    },
+    "seconds": 60
+  }
+}

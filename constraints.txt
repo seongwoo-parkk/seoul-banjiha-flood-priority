@@ -1,0 +1,9 @@
+# QGIS 4.2.1 동봉 Python 패키지 버전 고정 (venv --system-site-packages 에서 GDAL 바인딩과 충돌 방지)
+numpy==2.4.6
+pandas==3.0.3
+scipy==1.18.0
+shapely==2.1.2
+pyproj==3.7.2
+geopandas==1.1.4
+pyogrio==0.13.0
+matplotlib==3.11.0

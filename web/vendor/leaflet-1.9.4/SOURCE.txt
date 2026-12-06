@@ -1,0 +1,24 @@
+Leaflet 1.9.4 (vendored, unmodified)
+
+source: npm leaflet@1.9.4
+downloaded: 2026-11-30
+command: npm pack leaflet@1.9.4 --ignore-scripts, then tar -xzf leaflet-1.9.4.tgz (no package scripts were run)
+tarball: leaflet-1.9.4.tgz
+  npm dist.shasum (sha1): 23fae724e282fa25745aff82ca4d394748db7d8d
+  npm dist.integrity: sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA==
+  sha256: 84c65a256e50657896f54c33bd857b6849ebe94c817803be818bf32a3dde0b77
+copied from the tarball:
+  package/dist/leaflet.js  -> leaflet.js
+  package/dist/leaflet.css -> leaflet.css
+  package/dist/images/*    -> images/ (layers.png, layers-2x.png, marker-icon.png, marker-icon-2x.png, marker-shadow.png)
+  package/LICENSE          -> LICENSE (BSD 2-Clause)
+
+SHA256 (files as extracted from the npm tarball)
+leaflet.js  db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a
+leaflet.css a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6
+
+line endings
+  In the npm tarball, leaflet.css and LICENSE use CRLF line endings; leaflet.js contains no CR.
+  The repository .gitattributes (* text=auto eol=lf) stores and checks out text files with LF, so the committed
+  leaflet.css and LICENSE are LF copies (content otherwise unchanged). leaflet.js is byte-identical in every checkout.
+  leaflet.css as committed (LF) sha256: 337bfca5cabd03b39815b2700febe2b3b7edf55921c59cd49f88ecb328212303

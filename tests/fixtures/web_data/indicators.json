@@ -1,0 +1,1 @@
+{"contract":"1.1","cards":[{"id":"p65","name":"고령 인구 비율(합성)","formula":"65세 이상 인구 ÷ 전체 인구(합성 정의)","unit":"비율","time":"합성","source":"합성 fixture","interpretation":"합성 값이다. 해석에 쓰지 않는다."},{"id":"pbasic","name":"기초생활수급 비율(합성)","formula":"기초생활수급자 ÷ 전체 인구(합성 정의)","unit":"비율","time":"합성","source":"합성 fixture","interpretation":"합성 값이다. 해석에 쓰지 않는다."}]}

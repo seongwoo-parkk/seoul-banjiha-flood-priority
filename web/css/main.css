@@ -1,0 +1,334 @@
+/* 화면 뼈대. 기준 화면 1920×1080, 좁은 화면(900px 이하)에서는 패널이 지도 아래로 쌓인다.
+   글꼴은 시스템 글꼴만 쓴다(외부 글꼴 없음). 지도 채움 색은 js/colors.js에 있다. */
+:root {
+  --ink: #1a1a1a;
+  --muted: #555;
+  --line: #d4d4d4;
+  --surface: #fff;
+  --nav-current: #222;
+  --error: #8f1d1d;
+  --warning: #c62828;
+  --notice-bg: #ececec;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  line-height: 1.5;
+}
+
+/* 상단: 제목·탭 막대·현재 탭의 하위 내비(main.js가 다른 탭의 하위 내비를 숨긴다). 기준 화면(1920)에서는 한 줄에 들어가
+   머리 높이가 탭 도입 전과 같다(③ 지도·① 지도·④ 지도 높이 계산이 이 높이를 전제한다). 좁으면 하위 내비가 다음 줄로 내려간다 */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.brand { margin: 0; font-weight: 700; }
+#tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+#tabs a { display: block; padding: 5px 16px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); font-weight: 700; text-decoration: none; }
+#tabs a:hover { background: var(--notice-bg); }
+#tabs a[aria-current] { border-color: var(--nav-current); background: var(--nav-current); color: #fff; }
+.subnav { padding-left: 16px; border-left: 1px solid var(--line); }
+.subnav ol, .subnav ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.subnav a { display: block; padding: 4px 12px; border-radius: 4px; color: var(--ink); text-decoration: none; }
+.subnav a:hover { background: var(--notice-bg); }
+.subnav a[aria-current] { background: var(--notice-bg); box-shadow: inset 0 -3px 0 var(--nav-current); font-weight: 700; }
+
+/* 띠: 오류(진한 빨강), 합성 자료 경고(빨강), 배경지도 안내(회색) */
+.band { margin: 0; padding: 8px 24px; }
+.band p { margin: 0; }
+.band-error { background: var(--error); color: #fff; font-weight: 700; }
+.band-warning { background: var(--warning); color: #fff; font-weight: 700; }
+.band-notice { background: var(--notice-bg); color: var(--ink); }
+
+main { flex: 1; padding: 16px 24px; }
+main > section > h1 { margin: 0 0 12px; font-size: 1.4rem; }
+.placeholder { color: var(--muted); }
+
+/* hidden 속성은 display를 준 요소에서도 숨긴다 */
+[hidden] { display: none !important; }
+
+/* ③ 머리 아래 줄(참고자료 · 구 내 상대 순위 · …) */
+.subheader { margin: -8px 0 12px; color: var(--muted); }
+/* ③ 입력: 대상 구·점검 범위·강우 시나리오 한 줄(좁으면 줄바꿈), 그 아래 가상 강우 집중 입력 */
+.s3-controls, .s3-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0 0 12px; }
+.s3-sub { padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 0; border: 0; }
+.ctl-title { font-weight: 700; }
+fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
+.ctl label { white-space: nowrap; }
+.ctl select, .ctl button, .s3-sub button { font: inherit; }
+.ctl output { min-width: 2.5em; font-variant-numeric: tabular-nums; }
+.tag { margin: 0; padding: 2px 8px; border: 1px solid var(--ink); border-radius: 4px; font-weight: 700; }
+.note { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.s3-sub .note { flex-basis: 100%; margin: 0; }
+
+/* ③: 지도 왼쪽, 오른쪽 칸은 고정 안내 → 구역 상세 패널(열렸을 때) → 사용 시점 */
+.s3-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 16px; }
+.ctl-row { margin-bottom: 8px; }
+.map-wrap { position: relative; }
+/* 머리 아래 줄·입력 줄만큼 줄여 기준 화면(1080)에서 지도 아래 끝까지 보이게 한다.
+   최소 540px: 지도는 고른 구의 공개 구역 범위에 0.25 단위 줌으로 맞추므로(view_scenario FIT_CELLS) 지도가 낮을수록 줌이 내려가
+   100m 구역이 작아진다. 1536×864에서는 이 값이 쓰이며, 은평구가 줌 13(구역 한 변 약 6.6px)으로 맞춰지고 지도 아래 끝도 첫 화면 안이다 */
+.map { height: calc(100vh - 390px); min-height: 540px; border: 1px solid var(--line); }
+/* 가상 강우 집중 입력(#s3-storm-input)이 열리면 입력 칸·알림·지도 색 보기만큼 지도 위가 약 170px 더 내려간다. 그만큼 지도를 줄여
+   1536×864에서도 지도 아래 끝이 첫 화면 안에 들게 한다(F16 캡처. 지도 크기가 바뀌면 view_scenario가 공개 구역 범위에 다시 맞춘다).
+   좁은 화면(900px 이하)은 입력이 지도 위에 쌓여 첫 화면에 지도를 다 넣지 못하므로 아래 @media의 높이를 그대로 쓴다 */
+@media (min-width: 901px) {
+  #s3:has(#s3-storm-input:not([hidden])) .map { height: calc(100vh - 440px); min-height: 360px; }
+}
+/* 강우 시나리오 표지: 지도 위 오른쪽 위(왼쪽 위 확대·축소 단추를 가리지 않게 폭을 묶는다) */
+.map-tag { position: absolute; top: 10px; right: 10px; z-index: 1000; max-width: calc(100% - 70px); background: var(--surface); }
+/* ③ 사용 시점·고정 안내(명사형 개조식 항목) */
+.usage { margin: 0 0 12px; }
+.usage h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.usage ul, .fixed-notices { margin: 0; padding-left: 1.4em; }
+.usage li, .fixed-notices li { margin: 2px 0; }
+.fixed-notices { padding: 8px 12px 8px 2em; background: var(--notice-bg); border-left: 4px solid var(--ink); }
+/* 오른쪽 칸 맨 위의 고정 안내(그 아래 구역 상세 패널·사용 시점과 띄운다) */
+.panel > .fixed-notices { margin: 0 0 12px; }
+.legend { margin-top: 8px; font-size: 0.85rem; }
+.legend-title { margin: 0 0 4px; font-weight: 700; }
+.legend ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 4px; padding: 0; list-style: none; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend .sw { display: inline-block; width: 18px; height: 14px; border: 1px solid; }
+.legend .sw-line { width: 24px; height: 0; border-width: 0; border-top-style: solid; }
+.legend .sw-svg { display: block; flex: none; }
+.legend .legend-plain { color: var(--muted); }
+/* ③④ 범례: 색 구간(위에서부터 높은 순)과 선 표본을 세로 목록 두 개로 나란히 */
+.legend-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 32px; }
+.legend ul.legend-col { flex-direction: column; flex-wrap: nowrap; gap: 3px; }
+/* ③④ 지도와 범례: 넓은 화면(1700px 이상)에서는 범례를 지도 오른쪽에 세로로 두어 기준 화면(1920×1080)에서 지도와 함께 보이게 한다.
+   그보다 좁으면 범례는 지도 아래에 있다. 분기점 1700px: 그보다 좁은 창에서 범례를 옆에 두면 ③ 지도 폭이 서울 폭(줌 11에서 약 612px)보다
+   좁아져 동서 끝이 잘린다(1500–약 1630px에서 약 560px). 범례 칸 너비는 고정이다(범례를 채우기 전·보기를 바꿀 때 지도 너비가 바뀌면
+   Leaflet이 크기 변화를 모른 채 지도가 한쪽으로 밀린다) */
+@media (min-width: 1700px) {
+  .map-row { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; }
+  .map-row > .legend { margin-top: 0; }
+  .map-row .legend-body { flex-direction: column; gap: 12px; }
+}
+.panel { min-width: 0; }
+.panel h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.caption { margin: 0 0 8px; color: var(--muted); }
+.notices { margin: 0 0 12px; padding: 8px 12px; background: var(--notice-bg); border-left: 4px solid var(--ink); }
+.notices p { margin: 0; }
+.table-scroll { max-width: 100%; overflow-x: auto; } /* 좁은 화면에서 표만 가로로 밀린다(쪽 전체가 넘치지 않게) */
+.badge { display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid var(--ink); border-radius: 8px; font-size: 0.8rem; font-weight: 400; }
+/* ③ 동 주민센터별 점검 대상(view_list.js): 지도·패널 아래 전체 폭. 제목·목록 복사·인쇄 한 줄 → 범위 줄 → 표 → 구 점검 계획 문안 복사.
+   표는 동마다 줄 하나와 펼치는 구역 목록 줄(colspan). 점검 범위 밖 단계 열은 흐린 글자 */
+.s3-list { margin-top: 16px; }
+.list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 4px; }
+.list-head h2 { margin: 0; font-size: 1.1rem; }
+.list-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.list-actions button { font: inherit; }
+.list-foot { margin-top: 8px; }
+.dong-list { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dong-list th, .dong-list td { padding: 3px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.dong-list thead th { font-size: 0.85rem; vertical-align: bottom; }
+.dong-list tbody th { font-weight: 700; }
+.dong-list .num { text-align: right; }
+.dong-list .tier-off, .dong-list .muted { color: var(--muted); }
+.dong-list tr[data-dong-row]:has(+ .zone-row) > * { border-bottom: 0; } /* 동 줄과 그 구역 목록 줄을 한 묶음으로 */
+.dong-list .zone-row > td { padding-top: 0; white-space: normal; }
+.zone-row summary { width: max-content; color: var(--muted); font-size: 0.9rem; cursor: pointer; }
+.zone-list { margin: 2px 0 6px; padding-left: 1.4em; }
+.zone-list li { margin: 1px 0; }
+.zone-list button { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.zone-list button[aria-current] { font-weight: 700; text-decoration-thickness: 2px; }
+.copy-status { min-height: 1.5em; margin: 4px 0 0; }
+.copy-fallback { display: block; width: 100%; max-width: 900px; margin-top: 4px; font: inherit; font-size: 0.85rem; }
+/* ③ 구역 상세 패널(view_panel.js). 넓은 화면에서는 오른쪽 패널 칸의 고정 안내 바로 아래에 흐름대로 놓는다(지도·범례·지도 출처란과 다른 칸이라 가리지 않는다).
+   좁은 화면(900px 이하)에서는 아래 @media에서 화면 아래 시트가 된다. 행은 이름 | 값 두 칸, 점검 단계 값은 크게 */
+.zone-panel { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--ink); border-radius: 4px; background: var(--surface); }
+.zp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.zone-panel .zp-title { margin: 0; font-size: 1.15rem; }
+.zp-title:focus { outline: none; }
+.zp-title:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.zp-close, .zp-actions button { flex: none; font: inherit; }
+.zp-notice { margin: 6px 0 0; padding: 4px 8px; background: var(--notice-bg); }
+.zp-rows { margin: 8px 0 0; }
+.zp-row { display: grid; grid-template-columns: 10em minmax(0, 1fr); gap: 0 12px; padding: 5px 0; border-top: 1px solid var(--line); }
+.zp-row dt { color: var(--muted); word-break: keep-all; }
+.zp-row dd { margin: 0; }
+.zp-row ul { margin: 0; padding-left: 1.2em; }
+.zp-row li { margin: 1px 0; }
+.zp-row .zp-tier { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.zp-row .zp-basis { color: var(--muted); font-size: 0.85rem; }
+.zp-row .zp-fail { color: var(--muted); }
+.zp-actions { margin-top: 8px; }
+/* 인쇄 전용 블록: 화면에서는 숨긴다(아래 @media print에서만 보인다) */
+.print-only { display: none; }
+
+/* ①: 서비스 목표 문단(채점 기준 R1) → 한계 문장 → 사실 문장 → 구별 기록 지도 2장(배경 타일 없는 SVG) */
+.goal { max-width: 1200px; margin: 0 0 12px; padding: 0 0 0 12px; border-left: 4px solid var(--ink); font-size: 1.05rem; line-height: 1.6; }
+.limits { max-width: 1200px; margin: 0 0 8px; padding: 6px 12px; background: var(--notice-bg); border-left: 4px solid var(--muted); }
+.facts { margin: 0 0 4px; padding-left: 1.4em; }
+.facts li { margin: 2px 0; }
+.fact { font-weight: 700; font-variant-numeric: tabular-nums; }
+.src { font-size: 0.85rem; white-space: nowrap; }
+.s1-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; max-width: 1500px; margin-top: 12px; }
+.gu-map { min-width: 0; margin: 0; }
+.gu-map figcaption { margin: 0 0 4px; font-weight: 700; }
+/* 기준 화면(1080)에서 범례까지 한 화면에 들어오게 높이를 묶는다(가로세로 비는 viewBox가 지킨다) */
+.gu-map-svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 430px); min-height: 280px; }
+.gu-map-svg path { stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+/* 값 표기는 글자 색(채움 색 아님)에 흰 테두리를 둘러 어느 구간 색 위에서도 읽히게 한다 */
+.gu-label { fill: var(--ink); font-size: 11px; text-anchor: middle; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.gu-value { font-weight: 700; }
+
+/* ②: 비 오기 전 · 예보 당일 · 빈틈 세 칸 */
+.s2-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; max-width: 1600px; }
+.s2-col { min-width: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 4px; }
+.s2-col h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.s2-col p { margin: 0 0 8px; }
+.s2-col .gap { font-weight: 700; }
+
+/* ④ 동별 현황(F15): 제목·관할·시나리오 표지 → 왼쪽 블록(점검 대상·주민 구성·과거 침수 기록·구역 목록), 오른쪽 동 안 100m 구역 지도 */
+.dong-card { max-width: 1600px; }
+.card-title { margin: 0 0 2px; font-size: 1.25rem; }
+.card-centre { margin: 0 0 8px; }
+.card-tag { display: inline-block; margin: 0 0 12px; }
+.card-hidden { margin: 0; padding: 8px 12px; background: var(--notice-bg); }
+.target-lines { margin: 0 0 4px; padding-left: 1.4em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.target-lines li { margin: 1px 0; }
+.card-info .badges { margin: 0; }
+.card-info .muted { margin: 0; color: var(--muted); }
+.card-info .zone-list { margin: 0; }
+.zone-list a { color: var(--ink); }
+.dong-list tbody th a { color: var(--ink); }
+.card-grid { display: grid; grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 16px 24px; }
+.card-info, .card-mapcol { min-width: 0; }
+.card-block { margin: 0 0 16px; }
+.card-block h3, .card-mapcol h3 { margin: 0 0 4px; font-size: 1rem; }
+.card-block .caption { margin: 0 0 4px; }
+.rec { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rec caption { margin-bottom: 2px; color: var(--muted); font-size: 0.85rem; text-align: left; }
+.rec th, .rec td { padding: 2px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.rec th { font-size: 0.85rem; }
+.card-status { margin: 0 0 4px; color: var(--muted); }
+.card-status.is-error { color: var(--error); font-weight: 700; }
+.card-map { height: calc(100vh - 480px); min-height: 400px; } /* 기준 화면(1080)에서 범례·주석까지 한 화면에 들어오게 */
+.card-mapbox { min-width: 0; }
+
+/* 발표용 분석 절 ③ 지표 · ④ 공간분석 · ⑤ 예측·검증 · ⑥ 강우 시나리오 · ⑦ 한계·시사점(view_evidence.js). 한계 문단(.limits) → 본문.
+   글자는 글자 색(--ink·--muted)만 쓴다. 그림은 Python이 그린 PNG이고, 같은 값을 담은 표가 옆에 있다(표 보기 짝).
+   새 색은 ⑤ 포착 곡선의 선 색(.ev-curves 아래 --series-1…5)뿐이다 */
+.ev-body { max-width: 1600px; }
+.ev-body h2 { margin: 20px 0 8px; font-size: 1.1rem; }
+.ev-lead { max-width: 1200px; margin: 0 0 8px; }
+.ev-crs { margin: 0 0 8px; }
+.ind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px 16px; }
+.ind-card { min-width: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px; }
+.ind-card h3 { margin: 0 0 6px; font-size: 1rem; }
+.ind-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 0.9rem; }
+.ind-kv dt { color: var(--muted); }
+.ind-kv dd { margin: 0; overflow-wrap: anywhere; }
+.ev-table { min-width: 0; margin: 0 0 8px; }
+.ev { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.ev caption { margin-bottom: 4px; font-weight: 700; text-align: left; }
+.ev th, .ev td { padding: 3px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+.ev th { font-size: 0.85rem; vertical-align: bottom; }
+/* 긴 글자 칸·열 이름만 줄바꿈(tablehtml.js WRAP_AT). 낱말 사이에서만 바꾼다 */
+.ev th.wrap, .ev td.wrap { min-width: 10em; white-space: normal; word-break: keep-all; }
+.ev td.num { text-align: right; }
+.ev-note { max-width: 1000px; }
+.ev-claims { margin: 0 0 8px; padding-left: 1.4em; }
+.ev-claims li { margin: 2px 0; }
+.ev-fig { min-width: 0; margin: 0 0 8px; }
+.ev-fig img { display: block; width: 100%; max-width: 900px; height: auto; border: 1px solid var(--line); }
+.ev-fig figcaption { max-width: 900px; }
+/* 그림과 표 짝: 넓은 화면에서는 나란히(긴 동 표를 내려 읽는 동안 지도가 화면에 남는다), 좁은 화면에서는 위아래 */
+.ev-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; align-items: start; }
+.ev-pair > .ev-fig { position: sticky; top: 8px; }
+/* ⑤ 접힌 표: 블록마다 핵심 표 하나만 펼친다(10분 시연). 접힌 표도 DOM에 있다 */
+.ev-fold { max-width: 1600px; margin: 0 0 8px; }
+.ev-fold > summary { cursor: pointer; font-size: 0.9rem; font-weight: 700; }
+.ev-fold[open] > summary { margin-bottom: 4px; }
+/* ⑤ 포착 곡선(인라인 SVG). 선 색은 dataviz 기본 범주 팔레트 1–5번을 고정 순서로 쓴다(색은 순위를 따른다. 검사 도구
+   validate_palette.js --mode light: 밝기·채도·색각 이상 인접 쌍 통과, 1번 외 네 색은 흰 바탕 대비 3:1 미만이라 선 모양·범례·같은 값의
+   표(피벗 표)로 보완한다). 글자(눈금·범례)는 글자 색만 쓴다 */
+.ev-curves { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac;
+  --grid: #e7e7e7; --axis: #c2c2c2; max-width: 1500px; margin: 0 0 8px; }
+.ev-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 0.85rem; }
+.ev-legend li { display: flex; align-items: center; gap: 6px; }
+.ev-sw { display: block; flex: none; }
+.ev-curve-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 16px; }
+.ev-curve { min-width: 0; margin: 0; }
+.ev-curve figcaption { font-size: 0.9rem; font-weight: 700; }
+.ev-curve-svg { display: block; width: 100%; max-width: 440px; height: auto; }
+.ev-grid { stroke: var(--grid); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.ev-axis { stroke: var(--axis); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.ev-tick, .ev-axis-title { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.ev-diag, .ev-diag-sw { fill: none; stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ev-line { fill: none; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ev-line.s1 { stroke: var(--series-1); }
+.ev-line.s2 { stroke: var(--series-2); }
+.ev-line.s3 { stroke: var(--series-3); }
+.ev-line.s4 { stroke: var(--series-4); }
+.ev-line.s5 { stroke: var(--series-5); }
+/* 넘겨 볼 자리: 선보다 넓은 투명 획(값은 <title> 말풍선) */
+.ev-hit { fill: none; stroke: transparent; stroke-width: 10px; pointer-events: stroke; vector-effect: non-scaling-stroke; }
+g[data-series]:hover .ev-line { stroke-width: 3px; }
+/* ⑥ 담당자 탭 링크, ⑦ 한계·시사점 목록 */
+.ev-links { margin: 0 0 8px; padding-left: 1.4em; }
+.ev-links li { margin: 2px 0; }
+.ev-list { max-width: 1200px; margin: 0 0 8px; padding-left: 1.8em; }
+.ev-list li { margin: 4px 0; }
+
+@media (max-width: 900px) {
+  .top, .band, main { padding-left: 16px; padding-right: 16px; }
+  .s3-grid, .card-grid, .s1-maps, .s2-grid, .ev-pair { grid-template-columns: minmax(0, 1fr); }
+  .ev-pair > .ev-fig { position: static; }
+  .ind-grid { grid-template-columns: minmax(0, 1fr); }
+  .gu-map-svg { max-height: none; }
+  .map { height: 60vh; min-height: 320px; }
+  /* 구역 상세 패널 = 화면 아래 시트(지도 조작 단추·시나리오 표지 z-index 1000 위). 열려 있는 동안 #s3 아래에 시트 높이만큼 여백을 두어
+     지도 아래 끝(지도 출처란)과 목록 끝까지 시트 위로 올려 볼 수 있게 한다 */
+  .zone-panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100; max-height: 50vh; overflow-y: auto; margin: 0; padding: 10px 16px 12px;
+    border-width: 1px 0 0; border-radius: 8px 8px 0 0; box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
+  }
+  #s3.zone-open { padding-bottom: 50vh; }
+  .zp-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 지도 */
+.leaflet-container { background: #f4f4f2; font-family: inherit; }
+body.tiles-off .leaflet-container { background: #fafafa; }
+/* 지도 출처란(오른쪽 아래)은 접거나 숨기지 않는다. 좁은 화면에서는 줄을 바꿔 지도 안에 둔다(OSM 출처 표기 조건) */
+.leaflet-container .leaflet-control-attribution { max-width: 100%; white-space: normal; }
+
+.foot { padding: 12px 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; }
+.foot p { margin: 0; }
+.foot-sources { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 4px 0 0; padding: 0; list-style: none; }
+.foot a { color: inherit; }
+
+/* 인쇄(③ 인쇄 단추 = window.print). 머리(탭·내비)·띠·바닥글을 숨기고, ③에서는 인쇄 전용 블록만 보인다
+   (지도·입력·표·단추·패널은 #s3의 다른 자식이라 숨는다). 동 묶음은 쪽 사이에서 되도록 나누지 않는다 */
+@media print {
+  @page { margin: 15mm; }
+  body { display: block; min-height: 0; font-size: 10pt; }
+  .top, .bands, .foot { display: none !important; }
+  main { padding: 0; }
+  #s3 > :not(.print-only) { display: none !important; }
+  .print-only { display: block; }
+  .print-title { margin: 0 0 2px; font-size: 14pt; }
+  .print-sub, .print-scope, .print-tag, .print-legend { margin: 0 0 4px; }
+  .print-scope, .print-tag { font-weight: 700; }
+  .print-notices { margin: 4px 0 6px; padding-left: 1.4em; }
+  .print-dong { break-inside: avoid; margin-top: 8px; }
+  .print-dong h3 { margin: 0 0 2px; font-size: 11pt; break-after: avoid; }
+  .print-dong ul { margin: 0; padding-left: 1.4em; }
+}

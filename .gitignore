@@ -1,0 +1,15 @@
+# 비밀 값
+.dev.vars
+.env
+
+# 원자료(루트의 data/만. web/data/·reports/course/data/는 공개 대상이다)
+/data/
+
+# 환경
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# OS
+Thumbs.db
+desktop.ini

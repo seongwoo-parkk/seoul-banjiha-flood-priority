@@ -1,0 +1,16 @@
+{
+  "note": "P4 30필지 미만 동은 공개 표·화면에서 빼고, 구·서울 평균(기준값)도 P4 30필지 이상 동 필지로만 구한다. 이 동들의 필지는 구·서울 기록 합계에는 들어간다. 다수 동이 빠지는 동인 100m 칸도 표시하지 않는다.",
+  "dong_min_p4": 30,
+  "n_dong_boundary": 426,
+  "n_dong_with_p4": 403,
+  "n_dong_no_p4": 23,
+  "n_dong_public": 384,
+  "n_dong_excluded": 19,
+  "n_p4_total": 207142,
+  "n_p4_excluded": 133,
+  "share_p4_excluded": 0.000642,
+  "cell_min_p4": 5,
+  "n_cells_ge5": 12191,
+  "n_cells_shown": 12184,
+  "n_cells_excluded_dong": 7
+}

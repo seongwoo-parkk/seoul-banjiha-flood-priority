@@ -1,0 +1,51 @@
+{
+  "metric": "층(gu × wave) 안 AUC 평균, 겹밖 예측의 rain60 = 60mm 고정",
+  "strata_min_pos": 30,
+  "n_strata": 14,
+  "g1_best": {
+    "num_leaves": 15,
+    "min_child_samples": 500,
+    "n_estimators": 200,
+    "mean_auc": 0.7055285216103714,
+    "best_mean_auc": 0.7055285216103714,
+    "tol": 0.0005,
+    "n_within_tol": 1
+  },
+  "mean_auc_60": {
+    "L0": 0.6192051727229764,
+    "I1": 0.6553498094080307,
+    "H1011d": 0.6355455388168646,
+    "L1": 0.676779509504274,
+    "G1": 0.7055285216103714,
+    "G2": 0.6601445055740406
+  },
+  "comparison": {
+    "a": "G1",
+    "b": "L1",
+    "diff_mean": 0.02874901210609739,
+    "paired_se": 0.006795251931512539,
+    "wins": 13,
+    "losses": 1,
+    "n": 14
+  },
+  "rule": {
+    "se_mult": 2.0,
+    "min_wins": 10,
+    "prefer_complex": true
+  },
+  "service_model": "G1",
+  "wins_vs_L0": {
+    "I1": 10,
+    "H1011d": 8,
+    "L1": 11,
+    "G1": 12,
+    "G2": 11
+  },
+  "wins_vs_I1": {
+    "L0": 4,
+    "H1011d": 5,
+    "L1": 13,
+    "G1": 13,
+    "G2": 9
+  }
+}

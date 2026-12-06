@@ -1,0 +1,105 @@
+{
+  "features": [
+    "rain60",
+    "rel_elev",
+    "slope_c",
+    "apr_year",
+    "grnd",
+    "lunits",
+    "ld1011"
+  ],
+  "slope_clip": 14.71,
+  "slope_clip_q": 0.99,
+  "spline_knots": [
+    25.0,
+    40.0,
+    60.0,
+    80.0,
+    100.0,
+    115.0
+  ],
+  "g1": {
+    "num_leaves": 15,
+    "min_child_samples": 500,
+    "n_estimators": 200,
+    "booster_params": {
+      "objective": "binary",
+      "learning_rate": 0.05,
+      "num_leaves": 15,
+      "min_child_samples": 500,
+      "num_iterations": 200,
+      "monotone_constraints": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "interaction_constraints": [
+        [
+          0
+        ],
+        [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      ],
+      "deterministic": true,
+      "num_threads": 4,
+      "random_state": 20261128
+    }
+  },
+  "l1": {
+    "C": 1.0,
+    "max_iter": 3000,
+    "knots": [
+      25.0,
+      40.0,
+      60.0,
+      80.0,
+      100.0,
+      115.0
+    ]
+  },
+  "calibrated": false,
+  "train_waves": [
+    2020,
+    2022,
+    2023,
+    2024
+  ],
+  "n_train_rows": 828568,
+  "n_pos": 9094,
+  "packages": {
+    "python": "3.12.13",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "pyarrow": "25.0.0",
+    "geopandas": "1.1.4",
+    "scikit-learn": "1.9.1",
+    "lightgbm": "4.7.0",
+    "shap": "0.54.1",
+    "esda": "2.10.0",
+    "libpysal": "4.15.1",
+    "matplotlib": "3.11.0"
+  },
+  "seed": 20261128,
+  "inputs_sha256": {
+    "unit_key.csv.gz": "1b45786ca862c84d7440b5180cad47c2171be8a7df001bccd4c2a9e2c96cf45c",
+    "panel_base_P4.csv.gz": "abb16e168808edf751c39b3969e223116be46dcb520ae36efc157d77917f27b0",
+    "panel_long.csv.gz": "a2f4ecd1f596bb391e1bb69f19030f0be132dfe018afd4fdf0ad953e1f31c36b",
+    "unit_terrain.csv.gz": "e92d086a1567dd91f9fe71f7f926da0802dc060f92619d279cfc0ab58dbd37f4",
+    "unit_static.parquet": "8537052a1f95348e2c7d4b2c2e2c9f9aad60c85f94d44317bcfe7b693c9d5dd5"
+  },
+  "model_files_sha256": {
+    "g1_full.txt": "3b6e706db092657610222461b358c5a8264bb8242f1e26572b6309f091ca6787",
+    "l1_full.json": "363959965cb3855931890710926456ff18584c00b9701ee4e374cdb53611d0cb"
+  },
+  "git_head": "7da85694c03d0a5faffca3372f13a4511c91cf8f"
+}

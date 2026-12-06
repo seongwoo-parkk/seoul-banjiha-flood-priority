@@ -1,0 +1,410 @@
+{
+  "step": "web",
+  "time": "2026-12-06T09:21:01+09:00",
+  "packages": {
+    "python": "3.12.13",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "pyarrow": "25.0.0",
+    "geopandas": "1.1.4",
+    "scikit-learn": "1.9.1",
+    "lightgbm": "4.7.0",
+    "shap": "0.54.1",
+    "esda": "2.10.0",
+    "libpysal": "4.15.1",
+    "matplotlib": "3.11.0"
+  },
+  "seed": 20261128,
+  "inputs": [
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/unit_key.csv.gz",
+      "sha256": "1b45786ca862c84d7440b5180cad47c2171be8a7df001bccd4c2a9e2c96cf45c"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/panel_base_P4.csv.gz",
+      "sha256": "abb16e168808edf751c39b3969e223116be46dcb520ae36efc157d77917f27b0"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/panel_long.csv.gz",
+      "sha256": "a2f4ecd1f596bb391e1bb69f19030f0be132dfe018afd4fdf0ad953e1f31c36b"
+    },
+    {
+      "path": "data/interim/bldg_panel_2026-11-24/unit_terrain.csv.gz",
+      "sha256": "e92d086a1567dd91f9fe71f7f926da0802dc060f92619d279cfc0ab58dbd37f4"
+    },
+    {
+      "path": "data/processed/course/unit_static.parquet",
+      "sha256": "8537052a1f95348e2c7d4b2c2e2c9f9aad60c85f94d44317bcfe7b693c9d5dd5"
+    },
+    {
+      "path": "data/processed/course/tables/cell_curve.parquet",
+      "sha256": "8e804ef7a07db8ed1b843ab0d508dee1ca42a7cfb7356bb700ef2e78733f3c3d"
+    },
+    {
+      "path": "data/processed/course/tables/cell_major.parquet",
+      "sha256": "d3a6e31d4dac0320979e8399807f588b04babed264e95dd3d7d5b905b31ecacc"
+    },
+    {
+      "path": "data/processed/course/tables/cell_preset.parquet",
+      "sha256": "78bbb9bb38a5bea8e95d2a923faa61e5a785dd0274cb689f0080879d0c74c621"
+    },
+    {
+      "path": "data/processed/course/tables/cell_rain.parquet",
+      "sha256": "3a602c3fde5c96b01665a8e072790a449093e5a9a55d3e8ca623e33e350792f4"
+    },
+    {
+      "path": "data/processed/course/tables/dong_curve.parquet",
+      "sha256": "af98aaf7b6a4b71edb7f4d539c26b7f3c640a79198393edd9b5d8d82e2f206ca"
+    },
+    {
+      "path": "data/processed/course/tables/dong_preset.parquet",
+      "sha256": "bbbdd6234f37d4ee2e7b8bfa6cde08c45ca2e02b36184775ba8dfa287ccfb3b7"
+    },
+    {
+      "path": "data/processed/course/tables/dong_rain.parquet",
+      "sha256": "219692c279388d00b37a7540df37befef7bc9b48dd966167e0f68c2ccdd48d5b"
+    },
+    {
+      "path": "data/processed/course/tables/gu_rain.parquet",
+      "sha256": "f008947b8f87cc59abf24671f63ed709c6cffce9ba6a267463bc0010d87880d3"
+    },
+    {
+      "path": "data/processed/course/e1_dong_2025.parquet",
+      "sha256": "5c3b616c15c840f6e6d636b3f43688decebe170e64e7b00eef7ebb778fb18f4e"
+    },
+    {
+      "path": "data/processed/course/e1_rankings.parquet",
+      "sha256": "02f6ef9f521d4417fd9954208220b7581efb48cd093ea1cfcacc160b6218c5ff"
+    },
+    {
+      "path": "data/processed/course/e1_story_facts.json",
+      "sha256": "9248455bfa86722efe3d1fc01000d23395feba7205120f7d289ee76bc55e9a41"
+    },
+    {
+      "path": "reports/course/e1/by_gu.csv",
+      "sha256": "80a2222fcc2dd3b9f0b2ae49c710414fe910c8f33d9bec864770ed40ca5d64bd"
+    },
+    {
+      "path": "reports/course/e1/parcel_2025.csv",
+      "sha256": "6202cf4acb4beb453cb13624064105f515365b6d7180dd8692737b90d1c25926"
+    },
+    {
+      "path": "reports/course/e1/summary.csv",
+      "sha256": "cf0e21919e19ea464cc4d46c31e581ada1024a4bd16f45b86333cb1b69fa93c3"
+    },
+    {
+      "path": "reports/course/e1/curves.json",
+      "sha256": "441431edbc502daf4e73873f76335fadff33d7cfd585ccb64cf1dca6b2dd5e7f"
+    },
+    {
+      "path": "reports/course/e1/run_log.json",
+      "sha256": "d14af1d099a3f838672a1f285d923cef5aef9b0c94cc5614cec74241c6aed969"
+    },
+    {
+      "path": "reports/course/e1/tests.json",
+      "sha256": "fa5138af4bdada7c52583c9dea5ad17f357ebea2cfd2b56a690c8c2be3d40024"
+    },
+    {
+      "path": "reports/course/e2/capture_2022_summary.csv",
+      "sha256": "a007388da9b50cfa5c48fcb7ec60cdb3546f03ab1b4ad45a8bceeb18207ef259"
+    },
+    {
+      "path": "reports/course/e2/event_out.csv",
+      "sha256": "10163b3d7708dc5c069111de8e32bd0dab7863fe04397237cb8ff09d78219514"
+    },
+    {
+      "path": "reports/course/e2/fold_pooled.csv",
+      "sha256": "d608adb6385f0805743d568b8112b019aa3fbda8d4c9205cd36cf83a33154991"
+    },
+    {
+      "path": "reports/course/e2/g1_grid.csv",
+      "sha256": "d17f374184c4649139dd43bdd91cf77ad3e5a3285070dc590a317c4934938bcd"
+    },
+    {
+      "path": "reports/course/e2/strata.csv",
+      "sha256": "59fa41f9ec074dbcc0d1f41250f2accb6d831f307f9c56d1690c564922672523"
+    },
+    {
+      "path": "reports/course/e2/strata_auc_60.csv",
+      "sha256": "820fb93a23edb8adb2706d363c48d391bd29dc84e5c9bd071d071d5d42f366ef"
+    },
+    {
+      "path": "reports/course/e2/gu_folds.json",
+      "sha256": "4c803982f090f538c5a9c0c2cacc5998dd0c22d69a98c4d2548b70c32b9b1e53"
+    },
+    {
+      "path": "reports/course/e2/model_meta.json",
+      "sha256": "4eb8a91e839e989c4e9579fd0f599dccfb52323f4a877cfa2afccf0e42daae3e"
+    },
+    {
+      "path": "reports/course/e2/run_log.json",
+      "sha256": "f6ec890a02307fbcb2a75fa281f4987f7a42533d8c066b2efdd8d06dc5f9e29e"
+    },
+    {
+      "path": "reports/course/e2/selection.json",
+      "sha256": "77c483a62b780f2c451c7a85c475b3b073fda41ab40648527dc9638828d99d45"
+    },
+    {
+      "path": "reports/course/e2/summary.json",
+      "sha256": "7f4446d7a92d7f2a61544c73690f0ba4c059763e3b1a6fd8c951c10ac6f5ad3e"
+    },
+    {
+      "path": "reports/course/e3/perm_importance.csv",
+      "sha256": "2dbe65027457e633a42bbfec9347bd410f43e1354d20dc7b4b3aab2ad724e5d2"
+    },
+    {
+      "path": "reports/course/e3/shap_abs_mean.csv",
+      "sha256": "d99e27be030c069d9b99860f4d6ffb5765455c01b5fd6e9ca7c8cfce19054af3"
+    },
+    {
+      "path": "reports/course/e3/interaction.json",
+      "sha256": "54b0d68a34e732125e4c2a7e2399c457c071d032f154cef83464ba1374b35ace"
+    },
+    {
+      "path": "reports/course/e4/e4_2025.csv",
+      "sha256": "e8b387b95844f9b20c77df21235ae390325fd10a96a98a369fee536898779960"
+    },
+    {
+      "path": "reports/course/e5/dong_indicators.csv",
+      "sha256": "d9b774b4bbbbd47881c51bf50e6b184bf941bd70816fdbb1c45e8e894458dcf0"
+    },
+    {
+      "path": "reports/course/e5/validity.csv",
+      "sha256": "ae26b56fb64c18f740e84a8a5781a212c932e1c6208cf25438512f5123e7ac85"
+    },
+    {
+      "path": "reports/course/e6/lisa_resid.csv",
+      "sha256": "b5baa4b4cc8148d1585d06a30e1ac3568e48d6455a5424734448552ee2fbe4e3"
+    },
+    {
+      "path": "reports/course/e6/maup.csv",
+      "sha256": "25cb559eb8d679cf622e4dba37ed40fb5a2a4e8a95fceef17135fdd803dd918a"
+    },
+    {
+      "path": "reports/course/e6/resid_class.csv",
+      "sha256": "d3fe93cea37d0e72001bf6496be8a925a9a83cf3907167094a915ff4f21a81af"
+    },
+    {
+      "path": "reports/course/e6/moran.json",
+      "sha256": "108208f23cd475e800b8f6d26b2d6e1c251218feacf1eb651ecc5ada976fc7e6"
+    },
+    {
+      "path": "reports/course/web/cell_info.csv",
+      "sha256": "4729aaa70b1945490964d8a5d25b166009ed686b809960680d9361d9b5904bcb"
+    },
+    {
+      "path": "reports/course/fig/e3_shap_main.png",
+      "sha256": "892e41167d300bfba0404e6bcf1b3d019fef62e6b6df45adbf1583124821bae3"
+    },
+    {
+      "path": "reports/course/fig/e5_flq60.png",
+      "sha256": "0bde904ef40f1b598bf8da99f0f3cfe07ff9b683924279bddb01d881af805d9f"
+    },
+    {
+      "path": "reports/course/fig/e6_lisa.png",
+      "sha256": "490bd6f7ebc183d1c66663f265a98d702566aba421ab2e3696622412353a2db6"
+    },
+    {
+      "path": "reports/course/fig/e6_maup.png",
+      "sha256": "ef12c09428b99331fac812c90a6f88ce6863bfda5e825b5b776a1880d8112dab"
+    },
+    {
+      "path": "reports/course/fig/e6_resid.png",
+      "sha256": "68cca87430edc163802b7935cdc13f28a64701ec38eedc248024c4a7f0fc5718"
+    },
+    {
+      "path": "data/raw/admdong/HangJeongDong_ver20220701.geojson",
+      "sha256": "f1b3c582a72ef2d7fe3924a44ecab18dd316598568d366a870701ec8e1cef3ba"
+    }
+  ],
+  "git_head": "830fd11a4069a61f2e10039feaccff35bcd187ed",
+  "extra": {
+    "script": "scripts/course/c06_export_web.py",
+    "out": "web/data",
+    "synthetic": false,
+    "sizes": {
+      "../assets/fig/e3_shap_main.png": 128068,
+      "../assets/fig/e5_flq60.png": 256091,
+      "../assets/fig/e6_lisa.png": 166238,
+      "../assets/fig/e6_maup.png": 82836,
+      "../assets/fig/e6_resid.png": 176838,
+      "cell_info/11110.json": 59563,
+      "cell_info/11140.json": 21638,
+      "cell_info/11170.json": 65580,
+      "cell_info/11200.json": 50153,
+      "cell_info/11215.json": 98583,
+      "cell_info/11230.json": 70123,
+      "cell_info/11260.json": 100153,
+      "cell_info/11290.json": 111728,
+      "cell_info/11305.json": 100127,
+      "cell_info/11320.json": 60433,
+      "cell_info/11350.json": 34202,
+      "cell_info/11380.json": 117728,
+      "cell_info/11410.json": 85760,
+      "cell_info/11440.json": 80636,
+      "cell_info/11470.json": 72683,
+      "cell_info/11500.json": 93743,
+      "cell_info/11530.json": 69920,
+      "cell_info/11545.json": 57528,
+      "cell_info/11560.json": 58005,
+      "cell_info/11590.json": 84224,
+      "cell_info/11620.json": 130468,
+      "cell_info/11650.json": 48103,
+      "cell_info/11680.json": 68515,
+      "cell_info/11710.json": 73512,
+      "cell_info/11740.json": 72753,
+      "cells/11110.json": 126464,
+      "cells/11140.json": 45331,
+      "cells/11170.json": 135988,
+      "cells/11200.json": 104722,
+      "cells/11215.json": 205277,
+      "cells/11230.json": 145514,
+      "cells/11260.json": 206840,
+      "cells/11290.json": 231467,
+      "cells/11305.json": 208804,
+      "cells/11320.json": 124694,
+      "cells/11350.json": 70088,
+      "cells/11380.json": 245545,
+      "cells/11410.json": 178126,
+      "cells/11440.json": 168129,
+      "cells/11470.json": 149099,
+      "cells/11500.json": 192817,
+      "cells/11530.json": 145250,
+      "cells/11545.json": 119309,
+      "cells/11560.json": 119318,
+      "cells/11590.json": 174158,
+      "cells/11620.json": 273701,
+      "cells/11650.json": 100306,
+      "cells/11680.json": 142925,
+      "cells/11710.json": 151895,
+      "cells/11740.json": 151132,
+      "dong.geojson": 243176,
+      "dong_table.json": 161260,
+      "evidence/e1.json": 90694,
+      "evidence/e2.json": 32771,
+      "evidence/e3.json": 3090,
+      "evidence/e4.json": 1962,
+      "evidence/e5.json": 647,
+      "evidence/e6.json": 12515,
+      "evidence/e7.json": 2288,
+      "gu.geojson": 51003,
+      "indicators.json": 7596,
+      "meta.json": 2220,
+      "records.json": 26046,
+      "story.json": 1123
+    },
+    "budget_problems": [],
+    "records_masking": {
+      "2020": {
+        "n_dong_public": 384,
+        "n_dong_hidden": 19,
+        "dong_small": 21,
+        "dong_secondary": 0,
+        "gu_small": 6,
+        "gu_secondary": 0,
+        "seoul_masked": false,
+        "known_gu": 1,
+        "public_sum_gu": 0,
+        "r49_exposed_before": 0,
+        "r49_extra_masks": 0
+      },
+      "2022": {
+        "n_dong_public": 384,
+        "n_dong_hidden": 19,
+        "dong_small": 66,
+        "dong_secondary": 1,
+        "gu_small": 6,
+        "gu_secondary": 0,
+        "seoul_masked": false,
+        "known_gu": 13,
+        "public_sum_gu": 0,
+        "r49_exposed_before": 0,
+        "r49_extra_masks": 0
+      },
+      "2023": {
+        "n_dong_public": 384,
+        "n_dong_hidden": 19,
+        "dong_small": 45,
+        "dong_secondary": 2,
+        "gu_small": 11,
+        "gu_secondary": 1,
+        "seoul_masked": false,
+        "known_gu": 0,
+        "public_sum_gu": 0,
+        "r49_exposed_before": 10,
+        "r49_extra_masks": 2
+      },
+      "2024": {
+        "n_dong_public": 384,
+        "n_dong_hidden": 19,
+        "dong_small": 17,
+        "dong_secondary": 0,
+        "gu_small": 2,
+        "gu_secondary": 1,
+        "seoul_masked": false,
+        "known_gu": 0,
+        "public_sum_gu": 0,
+        "r49_exposed_before": 0,
+        "r49_extra_masks": 0
+      },
+      "2025": {
+        "n_dong_public": 384,
+        "n_dong_hidden": 19,
+        "dong_small": 30,
+        "dong_secondary": 3,
+        "gu_small": 1,
+        "gu_secondary": 1,
+        "seoul_masked": false,
+        "known_gu": 5,
+        "public_sum_gu": 5,
+        "r49_exposed_before": 1,
+        "r49_extra_masks": 1
+      }
+    },
+    "rank_check_violations": [],
+    "cells": {
+      "n_ge5": 12191,
+      "n_shown": 12184,
+      "n_gu": 25,
+      "max_per_gu": 848
+    },
+    "cell_info": {
+      "n_cells": 12184,
+      "n_road": 11960,
+      "n_bjd_only": 224,
+      "n_none": 0
+    },
+    "excluded_small_dong": {
+      "note": "P4 30필지 미만 동은 공개 표·화면에서 빼고, 구·서울 평균(기준값)도 P4 30필지 이상 동 필지로만 구한다. 이 동들의 필지는 구·서울 기록 합계에는 들어간다. 다수 동이 빠지는 동인 100m 칸도 표시하지 않는다.",
+      "dong_min_p4": 30,
+      "n_dong_boundary": 426,
+      "n_dong_with_p4": 403,
+      "n_dong_no_p4": 23,
+      "n_dong_public": 384,
+      "n_dong_excluded": 19,
+      "n_p4_total": 207142,
+      "n_p4_excluded": 133,
+      "share_p4_excluded": 0.000642,
+      "cell_min_p4": 5,
+      "n_cells_ge5": 12191,
+      "n_cells_shown": 12184,
+      "n_cells_excluded_dong": 7
+    },
+    "evidence": [
+      "evidence/e1.json",
+      "evidence/e2.json",
+      "evidence/e3.json",
+      "evidence/e4.json",
+      "evidence/e5.json",
+      "evidence/e6.json",
+      "evidence/e7.json"
+    ],
+    "e7": {
+      "table": "cell_curve",
+      "n_cells_public": 12184,
+      "n_gu": 25
+    },
+    "figures_unlisted": [],
+    "seconds": 6
+  }
+}
