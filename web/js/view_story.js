@@ -21,15 +21,15 @@ const RECORD_FACTS = new Set(['rec2025_total', 'top5_2022_rec2025']);
 const SHARE_FACTS = new Set(['forecast9_share_2025', 'eunpyeong_share_2025', 'history_list_capture_2025']);
 const COUNT_FACTS = new Set(['forecast9_n_dong', 'forecast9_n_p4']);
 
-// ① 사실 문장(2026-11-30 쉬운 말 명세). {fact}는 story.facts 값, {count}는 자료에서 센 값이다. 기록 수 표기("813건")는 "건"을 포함한다.
-// josa: true인 값 뒤에는 표기 글자에 맞춘 목적격 조사(을/를)를 붙인다("100%를", "0.1% 미만을").
-// 기록 수 뒤 "입니다"는 받침과 관계없이 붙으므로 고정이다(표기는 "…건" 또는 "비공개")
+// ① 사실 줄(2026-11-30 쉬운 말 명세 → 12-06 발표형 개편: 명사형 개조식 '항목: 값', '… 차지', 마침표 없음).
+// {fact}는 story.facts 값, {count}는 자료에서 센 값이다. 기록 수 표기("813건")는 "건"을 포함한다(가림 값이면 "비공개").
+// josa: true인 값 뒤에는 표기 글자에 맞춘 목적격 조사(을/를)를 붙인다(factSentences). 명사형 줄에는 쓰지 않는다
 export const FACT_TEMPLATES = Object.freeze([
-  ['2025년 8월 13일 호우의 반지하 주택 침수 기록은 ', { fact: 'rec2025_total' }, '입니다.'],
-  ['2022년 피해가 가장 컸던 5개 구의 2025년 기록은 ', { fact: 'top5_2022_rec2025' }, '입니다.'],
-  ['2025년 침수예보가 난 9개 구(동 ', { fact: 'forecast9_n_dong' }, '개, 반지하 주택 ', { fact: 'forecast9_n_p4' }, '곳)가 기록의 ',
-    { fact: 'forecast9_share_2025', josa: true }, ' 차지합니다.'],
-  ['은평구 ', { count: 'eunpyeong_n_dong' }, '개 동이 기록의 ', { fact: 'eunpyeong_share_2025', josa: true }, ' 차지합니다.'],
+  ['2025년 8월 13일 호우 반지하 주택 침수 기록: ', { fact: 'rec2025_total' }],
+  ['2022년 피해가 가장 컸던 5개 구의 2025년 기록: ', { fact: 'top5_2022_rec2025' }],
+  ['2025년 침수예보 9개 구(동 ', { fact: 'forecast9_n_dong' }, '개, 반지하 주택 ', { fact: 'forecast9_n_p4' }, '곳): 기록의 ',
+    { fact: 'forecast9_share_2025' }, ' 차지'],
+  ['은평구 ', { count: 'eunpyeong_n_dong' }, '개 동: 기록의 ', { fact: 'eunpyeong_share_2025' }, ' 차지'],
 ]);
 
 // 숫자를 읽을 때 끝소리에 받침이 있는가(영·일·삼·육·칠·팔은 있음, 이·사·오·구는 없음)

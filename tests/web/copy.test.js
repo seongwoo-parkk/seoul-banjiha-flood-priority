@@ -328,7 +328,8 @@ test('the 반지하 주택 definition sentence is the same on screens 3 and 4', 
   assert.equal(CARD_TEXT.homes, HOMES);
   const { sections } = pageParts(htmlText(read('index.html')));
   assert.ok(sections.s3.includes(`<p class="note">${HOMES}</p>`));
-  assert.ok(sections.s1.includes(HOMES)); // 소개 절 ①도 같은 정의를 쓴다
+  // 소개 절 ①도 같은 정의를 쓴다(12-06 발표형 개편: 명사형 개조식 꼴)
+  assert.ok(sections.s1.includes('반지하 주택 = 지하층에 사람이 사는 건물이 있는 필지(땅) 수, 가구 수 아님'));
   assert.ok(!read('index.html').includes('반지하 주택: 지하층'));
 });
 

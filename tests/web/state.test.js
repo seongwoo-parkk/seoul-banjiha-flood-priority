@@ -14,14 +14,14 @@ test('storm and legacy uniform parse', () => { assert.deepEqual(parseHash('#s3/r
   assert.deepEqual(parseHash('#s3/rain=u60', META).rain, { kind: 'none' }); });
 // F6: s9가 절이 되어 없는 절 예시를 #s10으로, 기본 절을 s3으로 바꿨다
 test('broken values fall back', () => { const s = parseHash('#s10/gu=99999/budget=7/rain=storm:abc/view=zz', META);
-  assert.equal(s.section, 's3'); assert.equal(s.gu, '11380'); assert.equal(s.budget, 0.05); assert.deepEqual(s.rain, DEFAULT_STATE.rain); assert.equal(s.view, 'risk_gu'); });
+  assert.equal(s.section, 's3'); assert.equal(s.gu, null); assert.equal(s.budget, 0.05); assert.deepEqual(s.rain, DEFAULT_STATE.rain); assert.equal(s.view, 'risk_gu'); });
 
 // F12 계획 Step 1의 시험
 const meta0 = META;
 test('default rain is none and round-trips as rain=none', () => {
   assert.deepEqual(parseHash('', meta0).rain, { kind: 'none' });
-  assert.equal(toHash(DEFAULT_STATE), '#s3/gu=11380/rain=none/budget=5/view=risk_gu');
-  assert.deepEqual(parseHash('#s3/gu=11380/rain=none/budget=5/view=risk_gu', meta0), DEFAULT_STATE);
+  assert.equal(toHash(DEFAULT_STATE), '#s3/rain=none/budget=5/view=risk_gu');
+  assert.deepEqual(parseHash('#s3/rain=none/budget=5/view=risk_gu', meta0), DEFAULT_STATE);
   for (const h of ['#s3/gu=11380/rain=none/budget=10/view=risk_gu', '#s3/gu=11410/rain=none/budget=20/view=rain']) assert.equal(toHash(parseHash(h, meta0)), h);
 });
 test('legacy u<mm> opens as none', () => assert.deepEqual(parseHash('#s3/gu=11380/rain=u60/budget=10/view=risk_gu', meta0).rain, { kind: 'none' }));
@@ -32,11 +32,19 @@ test('cell param parses, round-trips, and rejects bad ids', () => {
   assert.equal(toHash(parseHash(h, meta0)), h);
   const both = '#s4/gu=11380/rain=p2022/budget=10/dong=1138065000/cell=945900_1954300/view=risk_gu'; // dong 다음 cell, 마지막 view
   assert.equal(toHash(parseHash(both, meta0)), both);
-  assert.equal(toHash(parseHash('#s3/cell=945900_1954300/dong=1138065000', meta0)), '#s3/gu=11380/rain=none/budget=5/dong=1138065000/cell=945900_1954300/view=risk_gu');
+  assert.equal(toHash(parseHash('#s3/cell=945900_1954300/dong=1138065000', meta0)), '#s3/rain=none/budget=5/dong=1138065000/cell=945900_1954300/view=risk_gu');
   for (const c of ['', 'abc', '945900_1954301', '945901_1954300', '945900-1954300', '945900_', '_1954300', '00_00x', ' 945900_1954300', '945900_1954300_1'])
     assert.equal(parseHash(`#s3/cell=${c}`, meta0).cell, null, c);
   assert.equal(parseHash('#s3', meta0).cell, null);
-  assert.equal(toHash({ ...DEFAULT_STATE, cell: null }), '#s3/gu=11380/rain=none/budget=5/view=risk_gu');
+  assert.equal(toHash({ ...DEFAULT_STATE, cell: null }), '#s3/rain=none/budget=5/view=risk_gu');
+});
+// 대상 구는 처음에 고르지 않은 상태(null)다. 사용자가 고르기 전에는 어느 구의 순위도 그리지 않는다(2026-12-06 사용자 요청)
+test('no gu is chosen until the user picks one; a null gu is left out of the hash', () => {
+  assert.equal(DEFAULT_STATE.gu, null);
+  for (const h of ['', '#s3', '#s3/gu=', '#s3/gu=99999', '#s3/gu=11380x', '#s4/dong=1138065000']) assert.equal(parseHash(h, meta0).gu, null, h);
+  assert.equal(toHash({ ...DEFAULT_STATE, gu: null }), '#s3/rain=none/budget=5/view=risk_gu');
+  assert.equal(toHash({ ...DEFAULT_STATE, gu: '11410' }), '#s3/gu=11410/rain=none/budget=5/view=risk_gu');
+  for (const h of ['#s3/rain=p2025/budget=10/view=risk_gu', '#s4/rain=none/budget=5/dong=1138065000/view=risk_gu']) assert.equal(toHash(parseHash(h, meta0)), h);
 });
 test('unknown rain tokens open as none', () => {
   for (const r of ['zz', 'gu', 'u', 'u62.5', 'p2030', 'NONE', 'none ', 'storm', 'p2022x'])
@@ -53,7 +61,7 @@ test('resolveDataBase only on localhost', () => { assert.equal(resolveDataBase('
 // 추가 시험: 인터페이스 값, 왕복, 경계 처리
 test('views and default state follow the plan interface', () => {
   assert.deepEqual(VIEWS, ['risk_gu', 'rain']);
-  assert.deepEqual(DEFAULT_STATE, { section: 's3', gu: '11380', rain: { kind: 'none' }, budget: 0.05, dong: null, cell: null, view: 'risk_gu' });
+  assert.deepEqual(DEFAULT_STATE, { section: 's3', gu: null, rain: { kind: 'none' }, budget: 0.05, dong: null, cell: null, view: 'risk_gu' });
 });
 test('full round trip with dong, storm, no rain and every budget', () => {
   for (const h of ['#s4/gu=11410/rain=storm:37.64,126.915,90,3/budget=20/dong=1141055100/view=risk_gu',
@@ -82,7 +90,7 @@ test('storm peak and radius snap to the slider steps (5 mm, 0.5 km) without the 
   assert.deepEqual(parseHash('#s3/rain=storm:37.64,126.915,87,2.3', META).rain, { kind: 'storm', center: [37.64, 126.915], peakMm: 85, radiusKm: 2.5 });
   assert.deepEqual(parseHash('#s3/rain=storm:37.64,126.915,88,2.2', META).rain, { kind: 'storm', center: [37.64, 126.915], peakMm: 90, radiusKm: 2 });
   assert.deepEqual(parseHash('#s3/rain=storm:37.64,126.915,119,9.9', META).rain, { kind: 'storm', center: [37.64, 126.915], peakMm: 120, radiusKm: 10 });
-  assert.equal(toHash(parseHash('#s3/rain=storm:37.64,126.915,87.4,3.24', META)), '#s3/gu=11380/rain=storm:37.64,126.915,85,3/budget=5/view=risk_gu');
+  assert.equal(toHash(parseHash('#s3/rain=storm:37.64,126.915,87.4,3.24', META)), '#s3/rain=storm:37.64,126.915,85,3/budget=5/view=risk_gu');
 });
 test('clamping one value sets adjusted even when the other is only snapped', () => {
   assert.deepEqual(parseHash('#s3/rain=storm:37.64,126.915,87,0.4', META).rain, { kind: 'storm', center: [37.64, 126.915], peakMm: 85, radiusKm: 1, adjusted: true });
@@ -122,7 +130,7 @@ test('stale or broken hashes always give a usable state without NaN', () => {
     '#s3/view=RISK_GU/dong=1138055100x', '#s7/zz=1/=/==', '#s10', '#s99/gu=11410', 'garbage', undefined, null]) {
     const s = parseHash(h, META);
     assert.ok(['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9'].includes(s.section), String(h));
-    assert.ok(guSet.has(s.gu), String(h)); assert.ok([0.05, 0.1, 0.2].includes(s.budget), String(h));
+    assert.ok(s.gu === null || guSet.has(s.gu), String(h)); assert.ok([0.05, 0.1, 0.2].includes(s.budget), String(h));
     assert.ok(VIEWS.includes(s.view), String(h)); assert.ok(s.dong === null || /^\d{10}$/.test(s.dong), String(h));
     assert.ok(s.cell === null || /^\d+00_\d+00$/.test(s.cell), String(h));
     assert.ok(Object.values(s.rain).flat().every((v) => typeof v !== 'number' || Number.isFinite(v)), String(h));
@@ -133,7 +141,7 @@ test('parsed state is a fresh object', () => { const s = parseHash('', META); s.
   assert.deepEqual(parseHash('', META), DEFAULT_STATE); assert.equal(DEFAULT_STATE.rain.kind, 'none'); });
 test('toHash rounds the storm centre to 5 decimals and omits a null dong and cell', () => {
   const s = { ...DEFAULT_STATE, section: 's3', rain: { kind: 'storm', center: [37.6400012345, 126.91499999], peakMm: 85, radiusKm: 2.5 } };
-  assert.equal(toHash(s), '#s3/gu=11380/rain=storm:37.64,126.915,85,2.5/budget=5/view=risk_gu');
+  assert.equal(toHash(s), '#s3/rain=storm:37.64,126.915,85,2.5/budget=5/view=risk_gu');
 });
 // 옛 구별 예보 해시(u<mm>, 소수 포함·범위 밖 값)는 모두 강우 미적용으로 열리고 rain=none으로 다시 쓰인다
 test('legacy uniform rain hashes of every form open as none and are rewritten as rain=none', () => {

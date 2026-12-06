@@ -244,8 +244,22 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .ev th.wrap, .ev td.wrap { min-width: 10em; white-space: normal; word-break: keep-all; }
 .ev td.num { text-align: right; }
 .ev-note { max-width: 1000px; }
-.ev-claims { margin: 0 0 8px; padding-left: 1.4em; }
+.ev-claims { max-width: 1200px; margin: 0 0 8px; padding-left: 1.4em; }
 .ev-claims li { margin: 2px 0; }
+/* ⑤ 핵심 결과(테두리 상자, 줄마다 한 결론)·검증 설계(항목: 값)·판정 표(4행 × 3열)·판정 문장 원문(접음) */
+/* 줄 나눔 목록(12-06): 한계·설명·목표 문단을 한 줄 한 문장으로 */
+ul.limits { padding: 6px 12px 6px 2em; }
+ul.ev-lines { padding-left: 1.6em; }
+ul.limits li, ul.ev-lines li, ul.goal li { margin: 2px 0; }
+ul.goal { padding-left: 2em; }
+.s2-list { margin: 0 0 8px; padding-left: 1.2em; }
+.s2-list li { margin: 0 0 6px; }
+.ev-keys { max-width: 1200px; margin: 0 0 12px; padding: 8px 14px 8px 2em; border: 1px solid var(--line); border-radius: 4px; }
+.ev-keys li { margin: 4px 0; }
+.ev-design { max-width: 1200px; margin: 0 0 12px; font-size: 0.95rem; }
+.ev-matrix { min-width: 0; margin: 0 0 8px; }
+.ev-claims-raw { max-width: 1200px; margin: 0 0 8px; }
+.ev-claims-raw > summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); }
 .ev-fig { min-width: 0; margin: 0 0 8px; }
 .ev-fig img { display: block; width: 100%; max-width: 900px; height: auto; border: 1px solid var(--line); }
 .ev-fig figcaption { max-width: 900px; }
@@ -287,11 +301,47 @@ g[data-series]:hover .ev-line { stroke-width: 3px; }
 .ev-list { max-width: 1200px; margin: 0 0 8px; padding-left: 1.8em; }
 .ev-list li { margin: 4px 0; }
 
+/* 서비스 소개·검증 탭 상자(12-06 발표형 개편: view_evidence.slide, index.html #s1 #s2). 상자 = 제목 줄(번호 + 제목) + 본문 + 해설(보는 법·의미).
+   1200px 미만 한 열, 이상 두 열(넓은 상자·한계 상자는 전체 폭). 한계 상자는 작은 회색 띠, 핵심 상자는 굵은 왼쪽 테두리.
+   결과 파일 문장은 상자 안 "자료 주석" 접힘(.slide-raw). 글자 색은 글자 색(--ink·--muted)만 쓴다 */
+.slides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 1600px; align-items: start; }
+@media (min-width: 1200px) {
+  .slides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slide-wide, .slide-limit { grid-column: 1 / -1; }
+}
+.slide { min-width: 0; padding: 14px 18px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06); }
+.slide-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.slide-no { flex: none; padding: 1px 8px; border-radius: 4px; background: var(--nav-current); color: #fff; font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ev-body .slide-head h2, .slide-head h2 { margin: 0; font-size: 1.15rem; text-wrap: balance; }
+.slide-body > :last-child { margin-bottom: 0; }
+.slide-limit { padding: 8px 14px; border-color: var(--notice-bg); background: var(--notice-bg); box-shadow: none; }
+.slide-limit .slide-head { margin: 0 0 2px; padding: 0; border-bottom: 0; }
+.ev-body .slide-limit .slide-head h2, .slide-limit .slide-head h2 { color: var(--muted); font-size: 0.95rem; }
+.slide-limit .limits { max-width: none; margin: 0; padding: 0 0 0 1.4em; border: 0; background: none; font-size: 0.95rem; }
+.slide-key { border-left: 5px solid var(--nav-current); }
+.slide-key .ev-keys, .slide-key .goal { max-width: none; margin: 0; padding: 0 0 0 1.3em; border: 0; font-size: 1.05rem; }
+.slide-key .ev-keys li, .slide-key .goal li { margin: 5px 0; }
+.slide-key .gap { font-size: 1.05rem; }
+.slide-guide { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--muted); border-radius: 0 4px 4px 0; background: #f6f7f9; font-size: 0.92rem; }
+.guide-row { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 2px 10px; }
+.guide-row + .guide-row { margin-top: 4px; }
+.guide-label { margin: 0; font-weight: 700; }
+.guide-row ul { margin: 0; padding-left: 1.1em; }
+.guide-row li { margin: 1px 0; }
+.slide-raw { margin: 6px 0 0; color: var(--muted); font-size: 0.85rem; }
+.slide-raw > summary { width: max-content; cursor: pointer; }
+.slide-raw ul { max-width: 1000px; margin: 4px 0 0; padding-left: 1.2em; }
+.slide .ev-table, .slide .ev-fig, .slide .ev-matrix, .slide .ev-curves, .slide .ev-fold, .slide .ev-claims { margin-bottom: 8px; }
+.slide .ind-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.slide .s1-maps { margin-top: 0; }
+.slide .ev-fig img { max-width: 100%; }
+.slide .ev-lines, .slide .facts, .slide .s2-list { margin: 0; }
+
 @media (max-width: 900px) {
   .top, .band, main { padding-left: 16px; padding-right: 16px; }
   .s3-grid, .card-grid, .s1-maps, .s2-grid, .ev-pair { grid-template-columns: minmax(0, 1fr); }
   .ev-pair > .ev-fig { position: static; }
-  .ind-grid { grid-template-columns: minmax(0, 1fr); }
+  .ind-grid, .slide .ind-grid { grid-template-columns: minmax(0, 1fr); } /* 상자 안 카드 격자(우선순위 0,2,0)도 한 열(최종 검토 12-06) */
   .gu-map-svg { max-height: none; }
   .map { height: 60vh; min-height: 320px; }
   /* 구역 상세 패널 = 화면 아래 시트(지도 조작 단추·시나리오 표지 z-index 1000 위). 열려 있는 동안 #s3 아래에 시트 높이만큼 여백을 두어

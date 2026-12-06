@@ -8,6 +8,7 @@ import {
   fmtShare, toContractRecord, factText, factSentences, countGuDongs, recordLegendRows, inRing, labelPoint, projectGu,
   guMapValues, forecastGuNames, objParticle, FACT_TEMPLATES, STORY_WAVES,
 } from '../../web/js/view_story.js';
+import { isSlideLine } from '../../web/js/view_evidence.js';
 import { recordClass, recordColor, RECORD_COLORS, RECORD_BREAKS, NO_DATA_COLOR } from '../../web/js/colors.js';
 
 const readData = (name) => JSON.parse(readFileSync(new URL(`../../web/data/${name}`, import.meta.url), 'utf8'));
@@ -19,20 +20,39 @@ const FACTS = {
 };
 const join = (parts) => parts.map((p) => p.text).join('');
 
-test('fact sentences are the spec sentences with story.facts values; dong count comes from the data', () => {
+// 12-06 발표형 개편: 사실 줄은 명사형 개조식('항목: 값', '… 차지')이고 마침표가 없다
+test('fact lines are noun-style lines with story.facts values; dong count comes from the data', () => {
   const s = factSentences(FACTS, { eunpyeong_n_dong: 16 }).map(join);
   assert.deepEqual(s, [
-    '2025년 8월 13일 호우의 반지하 주택 침수 기록은 813건입니다.',
-    '2022년 피해가 가장 컸던 5개 구의 2025년 기록은 0건입니다.',
-    '2025년 침수예보가 난 9개 구(동 143개, 반지하 주택 77,782곳)가 기록의 100%를 차지합니다.',
-    '은평구 16개 동이 기록의 66%를 차지합니다.',
+    '2025년 8월 13일 호우 반지하 주택 침수 기록: 813건',
+    '2022년 피해가 가장 컸던 5개 구의 2025년 기록: 0건',
+    '2025년 침수예보 9개 구(동 143개, 반지하 주택 77,782곳): 기록의 100% 차지',
+    '은평구 16개 동: 기록의 66% 차지',
   ]);
-  assert.equal(join(factSentences(FACTS, { eunpyeong_n_dong: 15 })[3]), '은평구 15개 동이 기록의 66%를 차지합니다.');
-  // 기록 수 문장(1·2)은 표기 끝 "건" 뒤에 "입니다."가 이어지고, 가림 값이면 "비공개입니다."
-  for (const k of [0, 1]) assert.match(s[k], /건입니다\.$/);
+  for (const t of s) assert.ok(isSlideLine(t), t);
+  assert.equal(join(factSentences(FACTS, { eunpyeong_n_dong: 15 })[3]), '은평구 15개 동: 기록의 66% 차지');
+  for (const k of [0, 1]) assert.match(s[k], /건$/);
   const masked = factSentences({ ...FACTS, rec2025_total: '가림', top5_2022_rec2025: 3 }, { eunpyeong_n_dong: 16 }).map(join);
-  assert.equal(masked[0], '2025년 8월 13일 호우의 반지하 주택 침수 기록은 비공개입니다.');
-  assert.equal(masked[1], '2022년 피해가 가장 컸던 5개 구의 2025년 기록은 비공개입니다.');
+  assert.equal(masked[0], '2025년 8월 13일 호우 반지하 주택 침수 기록: 비공개');
+  assert.equal(masked[1], '2022년 피해가 가장 컸던 5개 구의 2025년 기록: 비공개');
+});
+
+// 12-06 발표형 개편: ①②(정적 HTML)도 상자 쌓기(첫 상자 한계)이고, 펼친 글자(li·p·h2, 주석 제외)는 명사형 개조식이다
+test('screens 1 and 2 are slide boxes starting with the limits box; every visible line is slide style', () => {
+  const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const part = (a, b) => html.slice(html.indexOf(`<section id="${a}"`), html.indexOf(`<section id="${b}"`));
+  for (const [id, sec] of [['s1', part('s1', 's2')], ['s2', part('s2', 's7')]]) {
+    assert.match(sec, /<div class="slides">\s*<article class="slide slide-limit">/, id);
+    const lines = [...sec.matchAll(/<(li|h2|p)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    assert.ok(lines.length >= 6, id);
+    for (const t of lines) assert.ok(isSlideLine(t), `${id}: ${t}`);
+  }
+  // 최종 검토 Minor 3(재등급 Important): ②-1 의미 줄은 근거 문장(시설 설치 대상 19,700호 약 69%) 범위 안에서만 말한다
+  assert.ok(part('s2', 's7').includes('<li>시설 설치 대상 선정 = 과거 침수 이력 중심(약 69%)</li>'));
+  assert.ok(!part('s2', 's7').includes('육안조사 등급과'));
+  assert.equal(part('s1', 's2').split('class="goal"').length - 1, 1); // smoke #s1 goal 1
+  assert.equal(html.split('class="src"').length - 1, 6); // smoke #s2 src 6(① 출처 1 + ② 5)
 });
 
 test('screen 1 carries six data-fact values (smoke expects 7 with the one on screen 2); the dong count is not a fact', () => {
@@ -70,8 +90,8 @@ test('real story.json facts all format; the Eunpyeong dong count in dong_table i
   const n = countGuDongs(dongs, '11380');
   assert.equal(n, 16);
   const real = factSentences(story.facts, { eunpyeong_n_dong: n }).map(join);
-  assert.equal(real[3], '은평구 16개 동이 기록의 66%를 차지합니다.');
-  for (const k of [0, 1]) assert.match(real[k], /건입니다\.$/, real[k]); // 실제 기록 수 표기 끝이 "건"
+  assert.equal(real[3], '은평구 16개 동: 기록의 66% 차지');
+  for (const k of [0, 1]) assert.match(real[k], /건$/, real[k]); // 실제 기록 수 표기 끝이 "건"
   assert.equal(countGuDongs([{ gu_cd: '11380' }, { gu_cd: '11410' }, { gu_cd: '11380' }], '11380'), 2);
 });
 
@@ -129,15 +149,14 @@ test('objParticle picks 을/를 from the formatted text', () => {
   for (const t of ['', '–', 'abc']) assert.throws(() => objParticle(t), RangeError, t);
 });
 
-test('share sentences take the particle from the shown value', () => {
+// 명사형 줄('기록의 66% 차지')에는 목적격 조사가 없다(objParticle은 다른 문안이 쓸 수 있게 남긴다)
+test('share lines need no particle in the noun style', () => {
   const s = (share) => factSentences({ ...FACTS, eunpyeong_share_2025: share, forecast9_share_2025: share }, { eunpyeong_n_dong: 16 }).map(join);
-  assert.equal(s(0.0005)[3], '은평구 16개 동이 기록의 0.1% 미만을 차지합니다.');
-  assert.equal(s(0.0005)[2], '2025년 침수예보가 난 9개 구(동 143개, 반지하 주택 77,782곳)가 기록의 0.1% 미만을 차지합니다.');
-  assert.equal(s(0.9999)[3], '은평구 16개 동이 기록의 99% 초과를 차지합니다.');
-  assert.equal(s(0.663)[3], '은평구 16개 동이 기록의 66%를 차지합니다.');
-  // 조사는 수치 요소(data-fact) 밖의 글자다
+  assert.equal(s(0.0005)[3], '은평구 16개 동: 기록의 0.1% 미만 차지');
+  assert.equal(s(0.0005)[2], '2025년 침수예보 9개 구(동 143개, 반지하 주택 77,782곳): 기록의 0.1% 미만 차지');
+  assert.equal(s(0.9999)[3], '은평구 16개 동: 기록의 99% 초과 차지');
   const parts = factSentences(FACTS, { eunpyeong_n_dong: 16 })[3];
-  assert.deepEqual(parts.slice(-3), [{ text: '66%', fact: 'eunpyeong_share_2025' }, { text: '를' }, { text: ' 차지합니다.' }]);
+  assert.deepEqual(parts.slice(-2), [{ text: '66%', fact: 'eunpyeong_share_2025' }, { text: ' 차지' }]);
 });
 
 test('labelPoint: centroid when inside, otherwise the middle of the widest inside span at the centroid height', () => {
@@ -199,7 +218,7 @@ test('forecast gu names come from meta.gu forecast_2025 (9 gus in the real meta)
 
 test('screen 1 forecast note: the 언론 보도 label comes before the gu list, so it qualifies all nine names', () => {
   const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('<p class="note">2025년 침수예보가 난 9개 구(언론 보도): <span id="s1-forecast-gu"></span>. '
+  assert.ok(html.includes('<p class="note">2025년 침수예보 9개 구(언론 보도): <span id="s1-forecast-gu"></span> '
     + '<a class="src" href="https://www.dailian.co.kr/news/view/1535470" target="_blank" rel="noopener noreferrer">[데일리안 2025.08.13]</a></p>'));
   assert.doesNotMatch(html, /s1-forecast-gu"><\/span>\(언론 보도\)/);
 });

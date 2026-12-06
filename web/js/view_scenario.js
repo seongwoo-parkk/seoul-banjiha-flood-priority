@@ -61,6 +61,9 @@ export const VIEW_OPTIONS = Object.freeze([Object.freeze(['risk_gu', '점검 순
 export const RAIN_LEGEND_CAPTION = '강우 분포 (시간당 최대 강우, mm)';
 // 안내 한 문장(합니다체)
 export const NO_RANK_NOTICE = '일부 구역의 값을 계산하지 못해 이번 화면에는 점검 순위를 표시하지 않습니다.';
+// 대상 구 선택(2026-12-06 사용자 요청): 처음에는 고르지 않은 상태로 열고, 고르면 그 구로 지도를 옮겨 순위를 그린다
+export const GU_PLACEHOLDER = '선택';
+export const GU_PROMPT = '대상 구를 선택하면 그 구의 점검 순위를 표시합니다.';
 export const CELLS_LOADING = '100m 구역 자료를 불러오는 중입니다.';
 export const cellsFailedText = (message) => `100m 구역 자료를 불러오지 못했습니다(${message}).`;
 
@@ -170,6 +173,15 @@ export function tierModel(cells, rain, levels) {
   const idx = new Map(cells.map((c) => [c.id, cellIdx(c, rain, levels)]));
   if (![...idx.values()].every(Number.isFinite)) return { tiers: null, notice: NO_RANK_NOTICE };
   return { tiers: assignTiers(rankCells(cells, (c) => idx.get(c.id))), notice: null };
+}
+
+/**
+ * 대상 구 메뉴 [값, 글자]. 첫 항목은 고르지 않은 상태 [ '', GU_PLACEHOLDER ], 그 뒤는 meta.gu 순서.
+ * 2025년 침수예보가 난 구(forecast_2025)는 이름 뒤에 표시만 붙인다(계산에는 쓰지 않는다).
+ * @param {{gu_cd: string, gu: string, forecast_2025?: boolean}[]} guList
+ */
+export function guOptions(guList) {
+  return [['', GU_PLACEHOLDER], ...guList.map((g) => [g.gu_cd, g.forecast_2025 ? `${g.gu}(2025년 침수예보)` : g.gu])];
 }
 
 /** 강우 시나리오 메뉴 값(SCENARIO_OPTIONS의 키): none | storm | 프리셋 id. */
@@ -340,10 +352,13 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
 
   // ---- 입력(한 번) ----
   const guSel = $('#s3-gu');
-  guSel.replaceChildren(...guList.map((g) => el('option', { value: g.gu_cd, text: g.forecast_2025 ? `${g.gu}(2025년 침수예보)` : g.gu })));
+  // 첫 항목 '선택'은 고르지 않은 상태라 다시 고를 수 없게 막는다(값 ''은 상태 gu null)
+  guSel.replaceChildren(...guOptions(guList).map(([value, text]) => (value === ''
+    ? el('option', { value, text, disabled: '', selected: '' })
+    : el('option', { value, text }))));
   // 구역·동은 구마다 다르다. 가상 강우 집중의 중심이 새 구 경계 밖이면 새 구 가운데로 옮긴다(강도·반경은 둔다, stormForGu)
   guSel.addEventListener('change', () => {
-    const gu = guSel.value;
+    const gu = guSel.value || null;
     setState({ gu, cell: null, dong: null, rain: stormForGu(cur.rain, guFeature.get(gu), guCenter(table, gu, guFeature.get(gu))) });
   });
 
@@ -374,13 +389,15 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
   $('#s3-storm-gu').addEventListener('click', () => setState({ rain: { ...cur.rain, center: guCenter(table, cur.gu, guFeature.get(cur.gu)) } }));
 
   // ---- 지도 ----
-  // 지도 범위 맞추기: 공개 칸 범위(cellFit, 칸을 받은 뒤)가 있으면 그 범위, 없으면(칸을 받기 전·받지 못함) 고른 구 경계.
+  // 지도 범위 맞추기: 공개 칸 범위(cellFit, 칸을 받은 뒤)가 있으면 그 범위, 없으면(칸을 받기 전·받지 못함) 고른 구 경계,
+  // 대상 구를 고르기 전에는 서울 전체 구 경계.
   // 지도가 숨어 크기가 0이면(다른 절·인쇄) 맞추지 않는다. 다시 보일 때 invalidateSize의 'resize'로 맞춘다
   function fitMap(map) {
     const size = map.m.getSize();
     if (!size.x || !size.y) return;
     if (map.cellFit) map.m.fitBounds(map.cellFit, { ...FIT_CELLS, animate: false });
     else if (map.selGu) map.m.fitBounds(map.selGu.getBounds(), { padding: FIT_PAD, animate: false });
+    else if (map.selGuCode === null && map.outline.getBounds().isValid()) map.m.fitBounds(map.outline.getBounds(), { padding: FIT_PAD, animate: false });
   }
 
   function openMap() {
@@ -394,9 +411,10 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     const outline = guOutline(ctx.gu).addTo(m);
     // 가상 강우 집중에서는 칸이 아닌 곳의 지도 누르기가 강우 중심을 옮긴다. 칸 누르기는 drawCells가 지도로 번지지 않게 막는다(구역 상세를 연다)
     m.on('click', (e) => {
-      if (cur?.rain.kind === 'storm') setState({ rain: { ...cur.rain, center: [round5(e.latlng.lat), round5(e.latlng.lng)] } });
+      if (cur?.gu && cur.rain.kind === 'storm') setState({ rain: { ...cur.rain, center: [round5(e.latlng.lat), round5(e.latlng.lng)] } });
     });
-    mv = { m, dongs, outline, selGu: null, selGuCode: null, cellFit: null, cellsFitted: false, layer: null, storm: null };
+    // selGuCode: 지금 그린 구(undefined = 아직 그리지 않음, null = 대상 구를 고르기 전)
+    mv = { m, dongs, outline, selGu: null, selGuCode: undefined, cellFit: null, cellsFitted: false, layer: null, storm: null };
     // 지도 크기가 바뀌면(창 크기 변경은 Leaflet trackResize, 입력 칸 열고 닫기는 위 invalidateSize) 공개 칸 범위에 다시 맞춘다
     m.on('resize', () => fitMap(mv));
     return mv;
@@ -414,17 +432,18 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
   }
 
   // 고른 구 경계(굵게)와 지도 범위. 구가 바뀔 때만 다시 맞추고 앞선 구의 칸을 바로 지운다.
-  // 칸을 받기 전에는 구 경계에 맞추고(대체), 칸을 받으면 drawCells가 공개 칸 범위로 한 번 다시 맞춘다
+  // 칸을 받기 전에는 구 경계에 맞추고(대체), 칸을 받으면 drawCells가 공개 칸 범위로 한 번 다시 맞춘다.
+  // gu가 null(대상 구를 고르기 전)이면 굵은 경계 없이 서울 전체에 맞춘다
   function showGu(map, gu) {
     if (map.selGuCode === gu) return;
     clearCells(map);
     map.selGu?.remove();
-    const f = guFeature.get(gu);
+    const f = gu ? guFeature.get(gu) : null;
     map.selGu = f ? guOutline(f).setStyle({ color: GU_LINE_COLOR, weight: SELECTED_GU_WEIGHT }).addTo(map.m) : null;
     map.cellFit = null;
     map.cellsFitted = false;
-    fitMap(map);
     map.selGuCode = gu;
+    fitMap(map);
   }
 
   function syncStorm(map, rain) {
@@ -508,29 +527,36 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     box.hidden = lines.length === 0;
   }
 
-  function setStatus(text, isError = false) {
+  // 상태 줄. 대상 구 선택 안내일 때만 data-prompt="gu"를 단다(smoke가 센다)
+  function setStatus(text, isError = false, isGuPrompt = false) {
     const p = $('#s3-status');
     p.textContent = text;
     p.hidden = text === '';
     p.classList.toggle('is-error', isError);
+    if (isGuPrompt) p.dataset.prompt = 'gu';
+    else delete p.dataset.prompt;
   }
 
+  // 대상 구를 고르기 전에는 점검 범위·강우 시나리오 입력을 막고, 강우 시나리오 부속 입력(지도 색 보기·가상 강우 집중)과 표지를 숨긴다
   function syncControls(state) {
-    guSel.value = state.gu;
+    const picked = state.gu !== null;
+    guSel.value = state.gu ?? '';
     rainSel.value = scenarioKey(state.rain);
+    rainSel.disabled = !picked;
+    $('#s3-budget').disabled = !picked;
     const pct = String(Math.round(state.budget * 100));
     for (const r of root.querySelectorAll('input[name="s3-budget"]')) r.checked = r.value === pct;
     const view = mapView(state.view, state.rain);
     for (const r of root.querySelectorAll('input[name="s3-view"]')) r.checked = r.value === view;
-    $('#s3-view').hidden = state.rain.kind === 'none';
-    $('#s3-storm-input').hidden = state.rain.kind !== 'storm';
+    $('#s3-view').hidden = !picked || state.rain.kind === 'none';
+    $('#s3-storm-input').hidden = !picked || state.rain.kind !== 'storm';
     if (state.rain.kind === 'storm') {
       peak.value = String(state.rain.peakMm);
       radius.value = String(state.rain.radiusKm);
       $('#s3-peak-out').textContent = String(state.rain.peakMm);
       $('#s3-radius-out').textContent = String(state.rain.radiusKm);
     }
-    const tag = scenarioTag(state.rain);
+    const tag = picked ? scenarioTag(state.rain) : null;
     $('#s3-map-tag').textContent = tag ?? '';
     $('#s3-map-tag').hidden = tag === null;
   }
@@ -542,7 +568,16 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     syncControls(state);
     const map = openMap();
     showGu(map, state.gu);
-    syncStorm(map, state.rain);
+    syncStorm(map, state.gu === null ? { kind: 'none' } : state.rain);
+    if (state.gu === null) {
+      // 대상 구를 고르기 전: 서울 전체 구·동 경계만 보이고 순위·목록·구역 상세·알림·범례를 그리지 않는다
+      list.clear();
+      panel.clear();
+      renderNotices([]);
+      renderLegend(null);
+      setStatus(GU_PROMPT, false, true);
+      return;
+    }
     if (!map.layer) {
       // 지도 칸이 없다(첫 그리기·구 바뀜·앞선 받기 실패): 앞선 구의 목록·구역 상세를 남기지 않는다
       list.clear();

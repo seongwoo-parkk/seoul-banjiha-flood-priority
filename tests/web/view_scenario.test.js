@@ -16,7 +16,7 @@ import {
   scenarioTag, tierStyle, SCENARIO_LABEL, SCENARIO_OPTIONS, BUDGET_LABEL, BUDGET_OPTIONS,
   VIEW_LABEL, VIEW_OPTIONS, RAIN_LEGEND_CAPTION, rainLegendRows, NO_RANK_NOTICE, CELLS_LOADING, cellsFailedText,
   tierModel, scenarioKey, rainForChoice, mapView, inspectionNotices, screenNotices, NOTICE_TEXT, guCenter, legendModel, noticeLines,
-  stormForGu,
+  stormForGu, GU_PLACEHOLDER, GU_PROMPT, guOptions,
 } from '../../web/js/view_scenario.js';
 import { parseHash } from '../../web/js/state.js';
 import { inFeatures } from '../../web/js/geo.js';
@@ -83,9 +83,19 @@ test('official-tab strings carry no banned words (침수 확률 아님 is the on
   const strings = [HEADER, SUBHEADER, USAGE_TITLE, ...USAGE_LINES, ...FIXED_NOTICES, LEGEND_CAPTION, ...legendRows().map((r) => r.label),
     ...LEGEND_LINES, SCENARIO_LABEL, ...SCENARIO_OPTIONS.map((o) => o[1]), BUDGET_LABEL, ...BUDGET_OPTIONS.map((o) => o[1]),
     VIEW_LABEL, ...VIEW_OPTIONS.map((o) => o[1]), RAIN_LEGEND_CAPTION, ...rainLegendRows().map((r) => r.label), NO_RANK_NOTICE,
-    CELLS_LOADING, cellsFailedText('x'), ...[P2025, { kind: 'preset', id: 'p2022' }, STORM_IN].map(scenarioTag)];
+    CELLS_LOADING, cellsFailedText('x'), ...[P2025, { kind: 'preset', id: 'p2022' }, STORM_IN].map(scenarioTag), GU_PLACEHOLDER, GU_PROMPT];
   for (const t of strings) assert.ok(!banned(t), t);
   assert.ok(banned('구 평균의 1.9배') && banned('침수 확률') && !banned('참고자료 · 침수 확률 아님')); // 검사 자체
+});
+
+// 대상 구 선택(2026-12-06 사용자 요청): 첫 항목은 고르지 않은 상태 '선택'(값 ''), 그 뒤 구 목록 순서 그대로.
+// 2025년 침수예보 구 표시는 이름표일 뿐 계산에 쓰지 않는다
+test('gu menu starts with the unselected placeholder, then the gu list in order', () => {
+  assert.equal(GU_PLACEHOLDER, '선택');
+  assert.equal(GU_PROMPT, '대상 구를 선택하면 그 구의 점검 순위를 표시합니다.');
+  assert.deepEqual(guOptions([{ gu_cd: '11380', gu: '은평구', forecast_2025: true }, { gu_cd: '11410', gu: '서대문구', forecast_2025: false }, { gu_cd: '11110', gu: '종로구' }]),
+    [['', '선택'], ['11380', '은평구(2025년 침수예보)'], ['11410', '서대문구'], ['11110', '종로구']]);
+  assert.deepEqual(guOptions([]), [['', '선택']]);
 });
 
 test('scenarioTag: null without a scenario, names for storm and presets', () => {

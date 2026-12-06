@@ -1,7 +1,9 @@
 // 화면 상태(순수 모듈, DOM·Leaflet 없음).
 // 화면 상태는 URL 해시에 싣는다. `?data=`는 localhost에서만 받는다(D15).
 // 해시 문법: #s3/gu=11380/rain=none/budget=5/dong=1138055100/cell=945900_1954300/view=risk_gu
-// (절은 SECTIONS 중 하나, 빈 해시는 s3. 순서는 절/gu/rain/budget[/dong][/cell]/view)
+// (절은 SECTIONS 중 하나, 빈 해시는 s3. 순서는 절[/gu]/rain/budget[/dong][/cell]/view)
+// - gu: 대상 구. 처음에는 고르지 않은 상태(null)이고 해시에서 뺀다. 없는 구 코드도 null로 연다(2026-12-06 사용자 요청: 고르기 전에는
+//   어느 구의 순위도 그리지 않는다)
 // - rain(강우 시나리오, F12): none(적용 안 함, 기본) | p2022 | p2025 | storm:<lat>,<lng>,<peak>,<radius>(가상 강우 집중)
 //   옛 구별 예보 u<mm>와 모르는 토큰은 none으로 연다(담당자 탭에서 구별 예보 입력을 뺐다)
 // - budget: 점검 범위 %(5 최우선까지 · 10 우선까지 · 20 차순위까지). 상태에는 비율(0.05·0.1·0.2)로 둔다
@@ -12,9 +14,9 @@ import { normalizeInput, STORM } from './scenario.js';
 
 export const VIEWS = ['risk_gu', 'rain'];
 
-// 첫 화면은 담당자용 점검 순위(s3)다(F6). 강우 시나리오 적용 안 함, 점검 범위 최우선까지(F12)
+// 첫 화면은 담당자용 점검 순위(s3)다(F6). 대상 구 고르지 않음, 강우 시나리오 적용 안 함, 점검 범위 최우선까지(F12)
 export const DEFAULT_STATE = Object.freeze({
-  section: 's3', gu: '11380', rain: Object.freeze({ kind: 'none' }), budget: 0.05, dong: null, cell: null, view: 'risk_gu',
+  section: 's3', gu: null, rain: Object.freeze({ kind: 'none' }), budget: 0.05, dong: null, cell: null, view: 'risk_gu',
 });
 
 // 절 id는 옛 해시(#s1–#s6)를 그대로 받도록 유지하고 s7–s9를 더했다(F6). 화면 순서는 TABS가 정한다
@@ -110,9 +112,9 @@ function rainToken(rain) {
   throw new RangeError(`unknown rain input kind: ${rain.kind}`);
 }
 
-// 상태 → 해시(정규형). 순서는 절/gu/rain/budget/dong/cell/view이고, dong·cell이 null이면 뺀다.
+// 상태 → 해시(정규형). 순서는 절/gu/rain/budget/dong/cell/view이고, gu·dong·cell이 null이면 뺀다.
 export function toHash(state) {
-  const parts = [state.section, `gu=${state.gu}`, `rain=${rainToken(state.rain)}`, `budget=${Math.round(state.budget * 100)}`];
+  const parts = [state.section, ...(state.gu ? [`gu=${state.gu}`] : []), `rain=${rainToken(state.rain)}`, `budget=${Math.round(state.budget * 100)}`];
   if (state.dong) parts.push(`dong=${state.dong}`);
   if (state.cell) parts.push(`cell=${state.cell}`);
   parts.push(`view=${state.view}`);

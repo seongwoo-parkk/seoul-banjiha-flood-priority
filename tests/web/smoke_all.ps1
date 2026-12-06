@@ -1,6 +1,7 @@
 # Full screen smoke list (F16): runs tests/web/smoke.ps1 once per line, in order, and prints OK/FAIL per line.
 # usage:  .\tests\web\smoke_all.ps1 -Base "http://127.0.0.1:8787/web/" [-Width 1920] [-Height 1080]
-# Lines: default (empty hash), two old bookmarks (#s3 and #s4 with rain=u60, view=risk_seoul), #s1 #s2 #s7 #s8 #s5 #s9 #s6,
+# Lines: default (empty hash: no gu chosen yet, so the gu prompt and no zones or dong rows), the same screen with Eunpyeong chosen,
+# two old bookmarks (#s3 and #s4 with rain=u60, view=risk_seoul), #s1 #s2 #s7 #s8 #s5 #s9 #s6,
 # past storm p2025, virtual storm, virtual storm centred outside the selected gu (Gangnam deep link with the Eunpyeong centre:
 # the outside_gu notice line), zone panel (none and storm), #s4 dong page.
 # Expected counts that depend on the data come from tests/web/count.mjs (inscope, dongs, topcell, dongtop, dongitems) and
@@ -38,8 +39,11 @@ try {
         $s5 = "$(& $node -e "import('./web/js/view_evidence.js').then((m) => console.log(m.S5_TABLE_COUNT))")".Trim()
         if ($LASTEXITCODE -ne 0 -or $s5 -notmatch '^\d+$') { throw 'S5_TABLE_COUNT failed' }
         $cases = @(
-            @('default (empty hash): in-scope zones', '', $inScope, (Get-Count inscope $gu none 5)),
-            @('default (empty hash): dong rows', '', 'data-dong-row', (Get-Count dongs $gu)),
+            @('default (empty hash): gu prompt', '', 'data-prompt="gu"', 1),
+            @('default (empty hash): no zones before a gu is chosen', '', $inScope, 0),
+            @('default (empty hash): no dong rows before a gu is chosen', '', 'data-dong-row', 0),
+            @('gu chosen: in-scope zones', "#s3/gu=$gu/rain=none/budget=5/view=risk_gu", $inScope, (Get-Count inscope $gu none 5)),
+            @('gu chosen: dong rows', "#s3/gu=$gu/rain=none/budget=5/view=risk_gu", 'data-dong-row', (Get-Count dongs $gu)),
             @('old bookmark #s3 u60 risk_seoul', "#s3/gu=$gu/rain=u60/budget=10/view=risk_seoul", $inScope, (Get-Count inscope $gu none 10)),
             @('old bookmark #s4 u60 risk_seoul', "#s4/gu=$gu/rain=u60/budget=10/dong=$dongTop/view=risk_seoul", 'data-zone-item',
                 (Get-Count dongitems $gu none 10 $dongTop)),

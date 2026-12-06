@@ -158,8 +158,9 @@ class TestReadme(unittest.TestCase):
         from floodrisk.course.publish import LIMITS, IMPLICATIONS
         self.assertEqual((len(LIMITS), len(IMPLICATIONS)), (15, 3))
         for s in LIMITS + IMPLICATIONS:
-            # 합니다체 종결. 끝 괄호 주석 하나는 허용한다(LIMITS 12 "…임시값입니다(목록은 README)."를 글자 그대로 쓰기 위해)
-            self.assertRegex(s, r'다(\([^()]*\))?\.$'); self.assertNotIn('{', s); self.assertIsNone(re.search(r'2025[^.]{0,40}시 조사', s))
+            # 명사형 개조식(12-06 발표형 개편): 마침표 없음, '다'·'요'(뒤 닫는 괄호 하나 허용)로 끝나지 않음. 웹 isSlideLine과 같은 규칙
+            self.assertNotRegex(s, r'[.]$'); self.assertNotRegex(s, r'(다|요)\)?$')
+            self.assertNotIn('{', s); self.assertIsNone(re.search(r'2025[^.·]{0,40}시 조사', s))
     def test_limits_match_web(self):                          # 발표용 탭 ⑦(view_evidence.js)이 글자 하나까지 같은 문장을 쓴다
         from floodrisk.course.publish import LIMITS, IMPLICATIONS
         js = (ROOT / 'web' / 'js' / 'view_evidence.js').read_text(encoding='utf-8')
