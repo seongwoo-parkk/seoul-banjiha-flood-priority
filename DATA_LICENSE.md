@@ -32,6 +32,12 @@
 - 타일 이용: OSMF Tile Usage Policy(https://operations.osmfoundation.org/policies/tiles/)를 따릅니다. 브라우저가 표준 타일을 직접 요청하고, 이 저장소에는 타일을 저장하지 않습니다.
 - 표기: 지도 출처란에 "© OpenStreetMap contributors"(저작권 페이지 링크), 화면 바닥글과 README에 "배경지도: © OpenStreetMap contributors"
 
+### 기상청 단기예보·중기예보(공공데이터포털)
+
+- 기상청_단기예보 조회서비스(data.go.kr 15084084, https://www.data.go.kr/data/15084084/openapi.do), 기상청_중기예보 조회서비스(data.go.kr 15059468, https://www.data.go.kr/data/15059468/openapi.do): 공공누리 제1유형(출처표시)
+- 이용 방식: 서버 함수(`functions/`)가 예보를 받아 필요한 값(격자별 최대 1시간 강수량과 원문, 4–7일 뒤 강수확률·날씨)만 화면에 넘깁니다. 예보 원자료는 이 저장소에 저장하지 않습니다.
+- 표시: 서비스 화면 ⑥-5 "기상청 예보 입력"·화면 바닥글 자료 출처와 README 데이터 출처 표에 "기상청 단기예보·중기예보(공공데이터포털)"를 밝힙니다.
+
 ### 확인 필요
 
 - 건축물대장 표제부·층별개요(국토교통부 건축HUB)

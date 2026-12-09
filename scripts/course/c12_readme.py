@@ -9,8 +9,8 @@ usage: py scripts\\course\\c12_readme.py [--readme public_overlay/README.md]
   indicators.CARDS, publish.LIMITS·IMPLICATIONS, export.CRS_TEXT·표시 이름, scripts/course/run_all.ps1.
 - 결과는 한계 다음에 적는다. E1(2025) 포착 값은 L1·L0·I1·H2024, 포착 곡선 면적, 집계 3종(예보 9개 구 합계(기록 가중),
   예보 9개 구 평균, 은평구 제외 합계(기록 가중))과 함께 싣는다. E2(2022)는 H2024를 빼고 그 이유를 적는다(설계 §5.2 ⑤).
-- 이용 조건은 F0 확인분(sources_verified.md "열린데이터광장 이용 조건" 행)과 11-28 확정분(FABDEM, OSM)만 적고, 나머지는
-  "확인 필요"로 둔다.
+- 이용 조건은 F0 확인분(sources_verified.md "열린데이터광장 이용 조건" 행)과 11-28 확정분(FABDEM, OSM), 12-07 예보 설계
+  3·6.4의 기상청 예보(공공누리 제1유형 출처표시, API_SOURCES)만 적고, 나머지는 "확인 필요"로 둔다.
 """
 from __future__ import annotations
 
@@ -50,18 +50,35 @@ SOURCES: dict[str, tuple[str, str, str]] = {
 _ID_FROM_NAME = {"gis_building": "AL_D010", "admdong": "ver20220701"}       # _source.json에 id 키가 없는 자료
 _URL_OVERRIDE = {"admdong": "https://github.com/vuski/admdongkor"}         # url 키가 <ver> 자리표시 주소라 저장소 주소를 쓴다
 
+# 예보 Task 7: 기상청 예보(공공데이터포털 오픈 API). 내려받은 원자료(data/raw/<자료>/_source.json)가 없어 행을 여기에 적는다(파일 자료 행 뒤).
+# 출처: 설계 docs/superpowers/specs/2026-12-07-forecast-backend-design.md 3(단기예보 15084084, 공공누리 제1유형(출처표시), 중기예보 15059468),
+# 6.4(README 데이터 출처 = 기상청 단기·중기예보, 공공누리 제1유형 출처표시), 6.5(활용신청 서비스 이름). 접근일 = 로컬 실호출 확인일
+_KOGL1 = "공공누리 제1유형(출처표시)"
+API_SOURCES: tuple[dict[str, str], ...] = (
+    {"자료": "기상청_단기예보 조회서비스(단기예보 getVilageFcst, 1시간 강수량)", "기관·ID": "기상청 · data.go.kr 15084084",
+     "쓰는 곳": "담당자 탭 기상청 예보 시나리오(격자별 최대 1시간 강수량, 서버 함수가 중계)",
+     "URL": "https://www.data.go.kr/data/15084084/openapi.do", "접근일": "2026-12-07", "이용 조건": _KOGL1},
+    {"자료": "기상청_중기예보 조회서비스(중기육상예보 getMidLandFcst)", "기관·ID": "기상청 · data.go.kr 15059468",
+     "쓰는 곳": "담당자 탭 일주일 내 예보의 4–7일 뒤 강수확률·날씨(서버 함수가 중계)",
+     "URL": "https://www.data.go.kr/data/15059468/openapi.do", "접근일": "2026-12-07", "이용 조건": _KOGL1},
+)
+
 TERMS = """\
 이용 조건(확인한 조건만 적고, 나머지는 "확인 필요"로 둡니다)
 - 서울 열린데이터광장: 서울시 침수흔적도(OA-15636)의 이용허락범위는 제한 없음입니다([데이터셋 페이지](https://data.seoul.go.kr/dataList/OA-15636/S/1/datasetView.do)). 이용약관 제11조는 저작자와 출처를 표시하는 조건으로 자유 이용을 허락하고, 제10조③은 이용 결과물에 서울특별시 공공데이터를 썼음을 밝히도록 합니다([이용약관](https://data.seoul.go.kr/etc/accessTerms.do)). 이 저장소의 결과물은 서울특별시 공공데이터를 이용했습니다. 다른 열린데이터광장 자료의 데이터셋별 이용허락범위는 확인 필요입니다.
 - FABDEM V1-2: CC BY-NC-SA 4.0(비상업). Hawker et al. (2022), Environmental Research Letters 17, 024016. 이 저장소의 데이터 파생물이 CC BY-NC-SA 4.0인 이유입니다.
 - 배경지도: © OpenStreetMap contributors. 지도 데이터는 ODbL이며 고지는 [OpenStreetMap 저작권 페이지](https://www.openstreetmap.org/copyright)를 따릅니다. 타일 이용은 [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/)를 따릅니다.
+- 기상청 단기예보·중기예보(공공데이터포털): 공공누리 제1유형(출처표시). 출처는 이 표와 서비스 화면 ⑥-5 "기상청 예보 입력", 화면 바닥글 자료 출처에 표시합니다. 예보 원자료는 저장소에 두지 않고, 서버 함수가 받아 필요한 값만 화면에 넘깁니다([서비스 구조](#서비스-구조)).
 - 건축물대장(건축HUB), GIS건물통합정보(V-World), 행정동 경계(vuski/admdongkor), 행정안전부 세대수 자료: 이용 조건 확인 필요.
 - 자세한 내용: `DATA_LICENSE.md`"""
 
-# --- 임시값(근거 없음) ---
-# 11-28 계획 "설계 결정과 근거" 끝 임시값 목록 + 12-06 계획 F11 점검 단계 비율(LIMITS 12). 값은 web/js와 같다.
+# --- 근거 없이 정한 설정값(README 목록 제목과 같은 말, 후속 수정 G4-a) ---
+# 11-28 계획 "설계 결정과 근거" 끝 목록 + 12-06 계획 F11 점검 단계 비율(LIMITS 12). 값은 web/js와 같다.
 # 감사 M-5(12-06): F12·F15에서 화면에서 빠진 값(우선 칸, 구 안 균일 판정)은 목록에서 뺐다. 상대 위험 색 구간은
 # ③ 지표 그림(e5_flq60.png)과 노트북 02가 figures.RISK_BINS로 쓰므로 남긴다(재검토 N-1).
+# 예보 Task 7(설계 6.7, 컨트롤러 판정 3): 예보 권고 단계의 제안 점검 범위 10·20%(web/js/forecast.js actionLevel budget)를 넣는다.
+# 단계 경계 30·50mm는 기상청 단기예보 강수량 구간 경계(30.0~50.0mm, 50.0mm 이상)를 따르므로 근거 없는 값으로 두지 않고 그 근거를 적는다.
+# 30mm 이상 두 구간의 계산값(40·60, functions/_lib/kma.js parsePcp)은 구간 가운데·열린 구간에 정한 값이라 함께 적는다
 PROVISIONAL: tuple[tuple[str, str], ...] = (
     ("가상 호우", "바탕 10mm, 강도 20–120mm(기본 80, 간격 5), 반경 1–10km(기본 3, 간격 0.5), 식 base + (peak − base)·2^(−(d/R)²)"),
     ("점검 단계", "구 안 100m 구역을 반지하 주택 누적 비율 5·10·20%에서 최우선·우선·차순위로 나눔"),
@@ -69,6 +86,9 @@ PROVISIONAL: tuple[tuple[str, str], ...] = (
     ("잔차 등급", "±2"),
     ("G1 격자 동률 허용", "0.0005"),
     ("지도 이동 범위", "SEOUL_BOUNDS = [[37.38, 126.70], [37.75, 127.25]](서울 경계에 약 0.05° 여유), 최소 줌 10"),
+    ("예보 권고 단계의 제안 점검 범위", "사전 연락 권고 = 상위 10%, 사전 점검·연락 권고 = 상위 20%(점검 단계 비율 10·20%를 그대로 씀)."
+     " 단계 경계 30·50mm는 근거 있음: 기상청 단기예보 강수량 구간 경계(30.0~50.0mm, 50.0mm 이상)와 같음"),
+    ("예보 30mm 이상 구간의 계산값", "30.0~50.0mm → 40mm(구간 가운데), 50.0mm 이상 → 60mm"),
 )
 
 # --- 성능 표 ---
@@ -118,6 +138,7 @@ def sources_block() -> str:
         url = _URL_OVERRIDE.get(name) or _first_url(meta)
         rows.append({"자료": meta["dataset"], "기관·ID": f"{agency} · {sid}" if sid else agency, "쓰는 곳": use,
                      "URL": url, "접근일": ", ".join(dates), "이용 조건": terms})
+    rows += [dict(r) for r in API_SOURCES]
     return publish.md_table(pd.DataFrame(rows)) + "\n\n" + TERMS
 
 
@@ -263,9 +284,10 @@ def perf_block() -> str:
 
 def limits_block() -> str:
     lim = "\n".join(f"{i}. {s}" for i, s in enumerate(publish.LIMITS, 1))
-    prov = "\n".join(f"- 임시값: {k} — {v}" for k, v in PROVISIONAL)
-    return (f"{lim}\n\n### 임시값 목록\n\n근거 없이 정한 값입니다(한계 12). 계약과 화면에 그대로 쓰고 여기에 \"임시값\"으로"
-            f" 적습니다.\n\n{prov}")
+    # 후속 수정 G4-a: 목록을 가리키는 제목·문장은 한계 12와 같은 말("근거 없이 정한 설정값")로 쓴다(항목은 이름 — 값)
+    prov = "\n".join(f"- {k} — {v}" for k, v in PROVISIONAL)
+    return (f"{lim}\n\n### 근거 없이 정한 설정값 목록\n\n문헌·자료 근거 없이 정한 설정값입니다(한계 12). 계약과 화면에 그대로"
+            f" 씁니다.\n\n{prov}")
 
 
 def implications_block() -> str:

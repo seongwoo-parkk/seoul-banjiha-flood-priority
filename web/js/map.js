@@ -1,8 +1,8 @@
 // 지도(Leaflet 1.9.4, 전역 L). index.html이 고전 <script>로 vendor/leaflet-1.9.4/leaflet.js를 이 모듈보다 먼저 불러온다.
 // 배경지도 설정은 basemap.js 한 곳에 있다. 타일이 실패하면 경계만 보이는 것이 기본 동작이다(D14, Review Focus 5).
 import { BASEMAP, SEOUL_BOUNDS } from './basemap.js';
-import { cellBounds } from './geo.js';
-import { DONG_LINE_COLOR, GU_LINE_COLOR, STORM_LINE_COLOR, PRIO_LINE_COLOR, HALO_LINE_COLOR } from './colors.js';
+import { cellBounds, outlineSegments } from './geo.js';
+import { DONG_LINE_COLOR, GU_LINE_COLOR, STORM_LINE_COLOR, PRIO_LINE_COLOR, HALO_LINE_COLOR, TIER_OTHER_LINE_COLOR, SELECTED_LINE_COLOR } from './colors.js';
 
 export const CENTER = [37.5665, 126.978]; // 서울시청(가상 호우 기본 중심의 대체값으로도 쓴다)
 const ZOOM = 11;
@@ -15,22 +15,48 @@ const DONG_LINE = { color: DONG_LINE_COLOR, weight: 1, opacity: 1, fill: false }
 const GU_LINE = { color: GU_LINE_COLOR, weight: 2.5, opacity: 1, fill: false };
 const CELL_BASE = { color: DONG_LINE_COLOR, weight: 0.5, opacity: 1, fillOpacity: 0.85 };
 const STORM_LINE = { color: STORM_LINE_COLOR, weight: 2, dashArray: '6 4', fill: false };
+// 그 외 칸 테두리(화면 v3 수정 1회차): 칸 기본 선(CELL_BASE 0.5px #666) 대신 1px 진회색. 흑백 배경지도 위에서 그 외 칸이 바탕에
+// 묻히지 않게 한다. view_scenario.tierStyle이 그 외 칸 스타일의 line으로 주고 tierCellLayer가 칸 기본 선 위에 덮어쓴다
+export const CELL_OTHER_LINE = Object.freeze({ color: TIER_OTHER_LINE_COLOR, weight: 1 });
 
 // 이중선 테두리(③·④ 점검 범위 안 구역 SCOPE_LINE·SCOPE_LINE_DONG, 지금 화면에서 쓰지 않는 cellLayer의 먼저 볼 구역 CELL_PRIO): 흰 바깥선(halo) 위에 검은 선.
-// 흰 선이 검은 선 양쪽으로 haloPad px씩 보여 가장 진한 채움(#8c2d04) 위에서도, 밝은 채움 위에서도 테두리가 보인다. 범례 표본도 이 값으로 그린다.
+// 흰 선이 검은 선 양쪽으로 haloPad px씩 보여 가장 진한 채움(#084594) 위에서도, 밝은 채움 위에서도 테두리가 보인다. 범례 표본도 이 값으로 그린다.
 export const DOUBLE_LINE = Object.freeze({ color: PRIO_LINE_COLOR, halo: HALO_LINE_COLOR, haloPad: 2 });
 export const PARTIAL_DASH = '6 4'; // 점선 범례 표본(view_scenario.doubleLineSwatch의 dashed)
 export const CELL_PRIO = Object.freeze({ color: PRIO_LINE_COLOR, weight: 2.5 }); // cellLayer의 먼저 볼 구역 검은 선(지금 화면에서 쓰지 않는다. ④는 F15에서 뺐다)
-// ③ 점검 범위 안 구역 테두리(F12, 굵기는 F16 캡처로 정함). ③은 공개 칸 범위에 0.25 단위 줌으로 맞추며(view_scenario FIT_CELLS),
-// 은평구 100m 구역 한 변은 1536×864에서 약 6.6px(줌 13), 같은 화면에서 가상 강우 집중 입력을 열면 약 4.7px(줌 12.5),
+// ③ 점검 범위 안 구역 테두리(F12, 굵기는 F16 캡처로 정하고 화면 v3 수정 1회차에서 다시 정함). ③은 공개 칸 범위에 0.25 단위 줌으로 맞추며
+// (view_scenario FIT_CELLS), 은평구 100m 구역 한 변은 1536×864에서 약 6.6px(줌 13), 같은 화면에서 가상 강우 집중 입력을 열면 약 4.7px(줌 12.5),
 // 1920×1080에서 약 7.9px(줌 13.25)이다. 25개 구 중 가장 작은 경우는 공개 칸이 넓게 퍼진 서초구의 1536×864 입력 연 화면(줌 12, 약 3.3px)이다.
-// 선은 칸 경계 가운데에 그려져 칸 안쪽으로 전체 폭의 절반씩 들어온다. 전체 폭 = 검은 선 0.75 + 흰 바깥선 2 × 0.5 = 1.75px로 두어
-// 작은 구역에서도 칸 가운데에 단계 색이 남고 흰 바깥선으로 범위 칸이 구별되게 한다(1.5 + 2 × 1 = 3.5px는 한 변 3.3px 구역의 색을 모두 가렸다).
-// 칸 테두리(CELL_BASE 0.5px 회색)의 3.5배 폭이다. ③ 범례 표본(view_scenario.doubleLineSwatch)도 이 값이다
-export const SCOPE_LINE = Object.freeze({ color: PRIO_LINE_COLOR, weight: 0.75, haloPad: 0.5 });
+// 선은 칸 경계 가운데에 그려져 칸 안쪽으로 전체 폭의 절반씩 들어온다. 처음에는 칸마다 전체 폭 1.75px(검은 선 0.75 + 흰 바깥선 2 × 0.5)를
+// 그렸으나 위험 색을 진한 파랑으로 바꾼 뒤(화면 v3) 6.6px 구역에서 테두리로 보이지 않고 칸이 더 진해 보이기만 했다(시각 검토 Important 2).
+// 그래서 검은 선 1.25 + 흰 바깥선 2 × 0.75 = 2.75px로 굵히고, 칸마다가 아니라 범위 안 구역 묶음의 바깥 둘레 하나로 그린다(merged,
+// geo.outlineSegments). 칸마다 2.75px를 두르면 6.6px 구역의 가운데 약 3.9px에만 색이 남아 최우선·우선이 구별되지 않았다(2026-12-07 캡처).
+// 둘레로 그리면 묶음 안쪽 구역은 색이 그대로 보이고, 둘레 구역만 바깥쪽 약 1.4px가 선에 덮인다. 홀로 떨어진 범위 안 구역은 네 변이 다 그려져
+// 칸마다 그릴 때와 같다(가장 작은 3.3px 구역에서는 색이 약 0.5px만 남는다. 그 화면은 확대해서 본다).
+// 그 외 칸 테두리(CELL_OTHER_LINE 1px)보다 굵다. ③ 범례 표본(view_scenario.doubleLineSwatch)도 이 굵기다
+export const SCOPE_LINE = Object.freeze({ color: PRIO_LINE_COLOR, weight: 1.25, haloPad: 0.75, merged: true });
 // ④ 동 안 지도의 점검 범위 안 구역 테두리(최종 검토 Minor 6). ④는 동 하나에 맞춰 100m 구역 한 변이 수십 px이라 ③의 1.75px 선은 가는 흰 윤곽으로
 // 읽힌다. 전체 폭 = 검은 선 2 + 흰 바깥선 2 × 1 = 4px(칸 안쪽으로 2px). ④ 범례 표본도 이 값이다
 export const SCOPE_LINE_DONG = Object.freeze({ color: PRIO_LINE_COLOR, weight: 2, haloPad: 1 });
+
+// ③ 구역 상세를 연 구역 표시(화면 v3 Task 4 수정 1회차 Important 1: 1920×1080의 8px 구역은 촘촘한 구역들 사이에서 어느 것을 열었는지 알 수 없었다).
+// 주황(SELECTED_LINE_COLOR = --vw-point) 3px 선을 흰 바깥선(양쪽 1px씩) 위에 칸 범위 그대로 그린다. view_scenario가 모든 칸·경계·범위 선 위에 얹고
+// 구역을 닫거나 구를 바꾸면(칸을 다시 그릴 때) 걷는다
+export const SELECTED_LINE = Object.freeze({ color: SELECTED_LINE_COLOR, weight: 3, halo: HALO_LINE_COLOR, haloPad: 1 });
+
+/**
+ * 구역 상세를 연 구역의 겹층 [흰 바깥선, 주황 선]. 채움·클릭이 없다(아래 칸이 클릭을 받는다).
+ * class는 zone-sel-halo·zone-sel: 칸(cell)·점검 범위 표지를 달지 않는다(smoke 개수와 path.cell 순서가 그대로다)
+ * @param {{ll: number[]}} cell
+ */
+export function selectedCellLayer(cell) {
+  const common = { opacity: 1, fill: false, interactive: false };
+  const b = cellBounds(cell.ll);
+  return L.layerGroup([
+    L.rectangle(b, { ...common, color: SELECTED_LINE.halo, weight: SELECTED_LINE.weight + 2 * SELECTED_LINE.haloPad, className: 'zone-sel-halo' }),
+    L.rectangle(b, { ...common, color: SELECTED_LINE.color, weight: SELECTED_LINE.weight, className: 'zone-sel' }),
+  ]);
+}
 
 // 겹쳐 그릴 두 선 스타일 [흰 바깥선, 검은 선]. 둘 다 채움·클릭이 없다(아래 동·칸의 말풍선과 클릭이 그대로 작동한다).
 function doubleLineStyles(weight, dashArray = null, haloPad = DOUBLE_LINE.haloPad) {
@@ -54,6 +80,9 @@ function cellOutlines(cells, weight, haloPad, haloClass, lineClass) {
 /**
  * 서울 지도. 이동은 SEOUL_BOUNDS 안으로 묶고 최소 줌은 10이다(D18). 벡터는 SVG로 그린다.
  * 줌은 0.25 단위로 맞추고(fitBounds가 정수 줌으로 내려 범위보다 훨씬 넓게 보이지 않게, 최종 검토 Important 1) 단추·휠은 0.5씩 움직인다.
+ * 확대·축소 단추는 오른쪽 아래 세로 묶음이다(화면 v3 §6.1 브이월드식 지도 주변. 모양은 main.css .leaflet-control-zoom).
+ * Leaflet은 아래쪽 모서리의 조작 단추를 모서리 칸 맨 앞에 넣으므로 단추 묶음은 지도 출처란(오른쪽 아래) 위에 쌓이고 겹치지 않는다.
+ * 왼쪽 아래는 ③ 범례 카드 자리다(main.css .map-legend)
  * @param {HTMLElement} el
  * @param {{tiles: boolean}} opts tiles가 참이면 OSM 배경지도를 붙인다
  */
@@ -67,8 +96,10 @@ export function createMap(el, { tiles } = {}) {
     maxBoundsViscosity: 1,
     zoomSnap: 0.25,
     zoomDelta: 0.5,
+    zoomControl: false,
     renderer: L.svg(),
   });
+  L.control.zoom({ position: 'bottomright' }).addTo(m);
   if (tiles) addBasemap(m);
   return m;
 }
@@ -168,28 +199,36 @@ export function cellLayer(cells, style, prio, tip) {
 }
 
 /**
- * ③ 점검 순위 100m 칸 층(F12). 칸마다 사각형 하나(class "cell <단계>", 단계가 없으면 "cell"). 누르면 onClick(id).
+ * ③ 점검 순위 100m 칸 층(F12). 칸마다 사각형 하나(class "cell <단계>", 단계가 없으면 "cell", 점검 범위 안이면 끝에 " in-scope").
+ * 누르면 onClick(id). class "in-scope"가 달린 경로 수 = 범위 안 칸 수다(smoke가 센다).
+ * 칸 선은 CELL_BASE이고, style(id).line(그 외 칸의 CELL_OTHER_LINE)이 있으면 그 선 색·굵기로 바꾼다.
  * 점검 범위 안 칸(style(id).border)의 굵은 테두리는 칸 스타일로 그리지 않고, 모든 칸 위에 겹층(흰 바깥선 "scope-halo" 다음
- * 검은 선 "in-scope", 채움·클릭 없음)으로 따로 그린다. 이웃 칸 채움이 테두리를 덮지 않게 하기 위해서다.
- * 그래서 class "in-scope"가 달린 경로 수 = 범위 안 칸 수다(smoke가 센다).
+ * 검은 선 "scope-line", 채움·클릭 없음)으로 따로 그린다. 이웃 칸 채움이 테두리를 덮지 않게 하기 위해서다.
+ * scopeLine.merged(③)이면 범위 안 칸 묶음의 바깥 둘레만 흰 선 경로 1개·검은 선 경로 1개로 그리고(geo.outlineSegments),
+ * 아니면(④) 범위 안 칸마다 사각형을 그린다.
  * 부르는 쪽이 cells를 지도에 더하고, 동·구 경계를 앞으로 올린 뒤 scope를 더한다(테두리가 경계선 위에 오게).
  * @param {{id: string, ll: number[]}[]} cells
- * @param {(id: string) => {fillColor: string, tier?: string, border: boolean}} style
+ * @param {(id: string) => {fillColor: string, tier?: string, border: boolean, line?: {color: string, weight: number}}} style
  * @param {(id: string) => void} onClick
- * @param {{weight: number, haloPad: number}} [scopeLine] 테두리 굵기. 기본 SCOPE_LINE(③), ④는 SCOPE_LINE_DONG
+ * @param {{weight: number, haloPad: number, merged?: boolean}} [scopeLine] 테두리 굵기·모양. 기본 SCOPE_LINE(③), ④는 SCOPE_LINE_DONG
  * @returns {{cells: L.LayerGroup, scope: L.LayerGroup}}
  */
 export function tierCellLayer(cells, style, onClick, scopeLine = SCOPE_LINE) {
   const styles = new Map(cells.map((c) => [c.id, style(c.id)]));
   const rects = cells.map((c) => {
     const s = styles.get(c.id);
-    const r = L.rectangle(cellBounds(c.ll), { ...CELL_BASE, fillColor: s.fillColor, className: s.tier ? `cell ${s.tier}` : 'cell' });
+    const cls = `${s.tier ? `cell ${s.tier}` : 'cell'}${s.border ? ' in-scope' : ''}`;
+    const r = L.rectangle(cellBounds(c.ll), { ...CELL_BASE, ...s.line, fillColor: s.fillColor, className: cls });
     r.on('click', () => onClick(c.id));
     return r;
   });
   const bordered = cells.filter((c) => styles.get(c.id).border);
-  return {
-    cells: L.layerGroup(rects),
-    scope: L.layerGroup(cellOutlines(bordered, scopeLine.weight, scopeLine.haloPad, 'scope-halo', 'in-scope')),
-  };
+  let outline = [];
+  if (!scopeLine.merged) outline = cellOutlines(bordered, scopeLine.weight, scopeLine.haloPad, 'scope-halo', 'scope-line');
+  else if (bordered.length > 0) {
+    const segs = outlineSegments(bordered);
+    const [halo, line] = doubleLineStyles(scopeLine.weight, null, scopeLine.haloPad);
+    outline = [L.polyline(segs, { ...halo, className: 'scope-halo' }), L.polyline(segs, { ...line, className: 'scope-line' })];
+  }
+  return { cells: L.layerGroup(rects), scope: L.layerGroup(outline) };
 }

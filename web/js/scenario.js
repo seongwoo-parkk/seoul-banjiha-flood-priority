@@ -2,7 +2,7 @@
 // 브라우저 안에서 비 분포 입력 → 표 보간 → 상대 위험 → 점검량 배분을 계산한다. 서버 쪽 순위 계산은 없다.
 // 값은 데이터 계약을 따른다: idx[k]는 levels[k](10–120mm, 5mm 23단계)의 값, preset_idx·rain은 프리셋 정확값.
 // 실황 프리셋은 preset_idx를 그대로 쓰고, 표 보간(ln idx 선형)은 구별 예보·가상 호우에만 쓴다(D6).
-// 담당자 탭의 강우 선택(강우 미적용·과거 호우 재현·가상 강우 집중)은 cellIdx·cellRainMm·rainScenarioName이 맡는다(F11).
+// 담당자 탭의 강우 선택(강우 미적용·기상청 예보·예보 가정(시연)·과거 호우 재현·가상 강우 집중)은 cellIdx·cellRainMm·rainScenarioName이 맡는다(F11).
 import { distKm } from './geo.js';
 
 // 가상 호우 설정(임시값, 근거 없음. README 한계 절에 "임시값"으로 적는다)
@@ -156,14 +156,27 @@ export function priorityCells(risk, cells, dong) {
   return new Set(own.slice(0, n).map((c) => c.id));
 }
 
-// 담당자 탭 강우 선택(F11). rain은 {kind:'none'}(강우 미적용), 프리셋 {kind:'preset', id}, 가상 호우 {kind:'storm', …} 중 하나다.
+// 담당자 탭 강우 선택(F11). rain은 {kind:'none'}(강우 미적용), 프리셋 {kind:'preset', id}, 가상 호우 {kind:'storm', …},
+// 기상청 예보 {kind:'forecast', mode:'h24'|'all'}, 예보 가정(시연) {kind:'fxassume', mm:40|60} 중 하나다.
 // 강우 미적용이면 순위는 표의 60mm 단계 idx로 매긴다. 구별 예보('gu')는 담당자 탭에서 쓰지 않으므로 받지 않는다.
 // 가상 호우의 강도·반경 정리(normalizeInput)는 부르는 쪽이 한다.
+// 예보·예보 가정의 구역 강우는 화면이 그리기 직전에 붙이는 rain.mmById(구역 id → mm, forecast.idwMm 보간값)를 쓴다. 값이 없으면
+// RangeError(빠진 구역을 조용히 다른 값으로 채우지 않는다). idx는 표 보간이다(10mm 미만은 지금처럼 10mm 단계).
 export const OFFICIAL_RAIN_MM = 60;
 const PRESET_NAMES = { p2022: '과거 호우 재현 2022.8.8', p2025: '과거 호우 재현 2025.8.13' };
 const STORM_NAME = '가상 강우 집중';
+const FORECAST_NAMES = { h24: '기상청 예보 앞으로 24시간', all: '기상청 예보 일주일 내' };
+const ASSUME_NAMES = { 40: '예보 가정(시연): 이틀 뒤 시간당 40mm', 60: '예보 가정(시연): 이틀 뒤 시간당 60mm' };
 
 const unknownRain = (rain) => new RangeError(`unknown rain choice: ${rain?.kind}`);
+const isForecastKind = (rain) => rain.kind === 'forecast' || rain.kind === 'fxassume';
+
+// 예보·예보 가정 구역의 강우(mm). mmById가 없거나 그 구역 값이 유한한 수가 아니면 RangeError
+function forecastMm(cell, rain) {
+  const mm = rain.mmById instanceof Map ? rain.mmById.get(cell.id) : undefined;
+  if (typeof mm !== 'number' || !Number.isFinite(mm)) throw new RangeError(`no forecast rain for cell ${cell.id}`);
+  return mm;
+}
 
 // 칸 하나의 idx(순위에 쓰는 값)
 export function cellIdx(cell, rain, levels) {
@@ -174,6 +187,7 @@ export function cellIdx(cell, rain, levels) {
   }
   if (rain.kind === 'preset') return cell.preset_idx[rain.id];
   if (rain.kind === 'storm') return interpIdx(cell.idx, levels, stormRain(cell.ll, rain));
+  if (isForecastKind(rain)) return interpIdx(cell.idx, levels, forecastMm(cell, rain));
   throw unknownRain(rain);
 }
 
@@ -182,10 +196,12 @@ export function cellRainMm(cell, rain) {
   if (rain.kind === 'none') return null;
   if (rain.kind === 'preset') return cell.rain[rain.id];
   if (rain.kind === 'storm') return stormRain(cell.ll, rain);
+  if (isForecastKind(rain)) return forecastMm(cell, rain);
   throw unknownRain(rain);
 }
 
 // 문안의 강우 시나리오 이름. 강우 미적용이면 null이다(문안에 시나리오 줄을 넣지 않는다).
+// 기상청 예보는 이름 뒤에 발표 표기(rain.baseLabel, 예: "7일 5시 발표")를 ' · '로 붙인다. 예보 가정은 발표가 없으므로 붙이지 않는다
 export function rainScenarioName(rain) {
   if (rain.kind === 'none') return null;
   if (rain.kind === 'preset') {
@@ -193,7 +209,23 @@ export function rainScenarioName(rain) {
     return PRESET_NAMES[rain.id];
   }
   if (rain.kind === 'storm') return STORM_NAME;
+  if (rain.kind === 'forecast') {
+    if (!Object.hasOwn(FORECAST_NAMES, rain.mode)) throw new RangeError(`unknown forecast mode: ${rain.mode}`);
+    return rain.baseLabel ? `${FORECAST_NAMES[rain.mode]} · ${rain.baseLabel}` : FORECAST_NAMES[rain.mode];
+  }
+  if (rain.kind === 'fxassume') {
+    if (!Object.hasOwn(ASSUME_NAMES, rain.mm)) throw new RangeError(`unknown assumed forecast: ${rain.mm}`);
+    return ASSUME_NAMES[rain.mm];
+  }
   throw unknownRain(rain);
+}
+
+const ISSUE_RE = /^\d{4}-\d{2}-(\d{2})T(\d{2}):\d{2}\+09:00$/;
+
+/** 예보 발표 시각(서버 base, 'YYYY-MM-DDTHH:00+09:00') → 발표 표기 "D일 H시 발표". 꼴이 다르면 null. */
+export function forecastBaseLabel(base) {
+  const m = typeof base === 'string' ? base.match(ISSUE_RE) : null;
+  return m ? `${Number(m[1])}일 ${Number(m[2])}시 발표` : null;
 }
 
 // 화면 알림 코드. input은 정리 전 원래 입력을 넘긴다('clamped'·'invalid_input'은 normalizeInput의 notes를 이어받는다).

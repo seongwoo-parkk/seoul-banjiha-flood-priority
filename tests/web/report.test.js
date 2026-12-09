@@ -22,7 +22,11 @@ test('elevText and zoneTitle cases', () => {
   assert.equal(zoneTitle({ road: null, bjd: '갈현동', hdong: '갈현1동' }), '갈현동 일원');
 });
 
-test('scenarioLine', () => assert.equal(scenarioLine('가상 강우 집중'), '※ 강우 시나리오 적용(가상 강우 집중), 실제 예보 아님'));
+// 문안 줄은 시나리오 이름만 적는다(화면 v3 §6.3: ", 실제 예보 아님" 삭제)
+test('scenarioLine', () => {
+  assert.equal(scenarioLine('가상 강우 집중'), '※ 강우 시나리오 적용(가상 강우 집중)');
+  assert.equal(scenarioLine('과거 호우 재현 2025.8.13'), '※ 강우 시나리오 적용(과거 호우 재현 2025.8.13)');
+});
 
 test('zoneReport: exact text with and without info, units and scenario', () => {
   // 도로명·법정동 있음, 구역 조건 있음, 세대 수 있음, 강우 시나리오 적용
@@ -32,7 +36,7 @@ test('zoneReport: exact text with and without info, units and scenario', () => {
     scenario: '과거 호우 재현 2022.8.8',
   }), [
     '□ 은평구 통일로85길 일원(갈현동, 관할 갈현1동)',
-    ' ※ 강우 시나리오 적용(과거 호우 재현 2022.8.8), 실제 예보 아님',
+    ' ※ 강우 시나리오 적용(과거 호우 재현 2022.8.8)',
     ' - 점검 단계: 최우선(구 내 412개 구역 중 3위)',
     ' - 구역 조건: 주변 500m 대비 3m 낮음(구 내 낮은 순 상위 10%), 경사 2.0°, 사용승인 1989년',
     ' - 거주 현황: 반지하 주택 12곳(필지 기준), 해당 건물 전체 48세대',
@@ -54,7 +58,7 @@ test('zoneReport: exact text with and without info, units and scenario', () => {
     info: { elev_m: 4, slope_deg: 12.34, apr_year: 1995 }, elevPct: 85, n_p4: 5, units: 9, scenario: '가상 강우 집중',
   }), [
     '□ 중구 중림동 일원(관할 중림동)',
-    ' ※ 강우 시나리오 적용(가상 강우 집중), 실제 예보 아님',
+    ' ※ 강우 시나리오 적용(가상 강우 집중)',
     ' - 점검 단계: 차순위(구 내 120개 구역 중 41위)',
     ' - 구역 조건: 주변 500m 대비 4m 높음(구 내 낮은 순 상위 85%), 경사 12.3°, 사용승인 1995년',
     ' - 거주 현황: 반지하 주택 5곳(필지 기준), 해당 건물 전체 9세대',
@@ -76,7 +80,7 @@ test('guPlanReport: exact text, dongs with zero cells left out', () => {
   ];
   assert.equal(guPlanReport(plan), ['□ 은평구 반지하 침수 사전 점검 계획 (○○○○.○○.○○ 작성)', ...body].join('\n'));
   assert.equal(guPlanReport({ ...plan, scenario: '과거 호우 재현 2025.8.13' }),
-    ['□ 은평구 반지하 침수 사전 점검 계획 (○○○○.○○.○○ 작성)', ' ※ 강우 시나리오 적용(과거 호우 재현 2025.8.13), 실제 예보 아님', ...body].join('\n'));
+    ['□ 은평구 반지하 침수 사전 점검 계획 (○○○○.○○.○○ 작성)', ' ※ 강우 시나리오 적용(과거 호우 재현 2025.8.13)', ...body].join('\n'));
 });
 
 // 문안의 수는 화면과 같이 천 단위 쉼표로 쓴다(F13 검토 이월 → F16: 화면 1,178곳 vs 문안 1178곳). 목록 TSV는 숫자 그대로다

@@ -28,8 +28,9 @@ export function elevText(e) {
   return '주변 500m와 비슷함';
 }
 
+// 문안의 강우 시나리오 줄(시나리오 이름만, 화면 v3 §6.3)
 export function scenarioLine(name) {
-  return `※ 강우 시나리오 적용(${name}), 실제 예보 아님`;
+  return `※ 강우 시나리오 적용(${name})`;
 }
 
 // 구역 문안. info(cell_info 항목)가 없으면 구역 조건 줄을, units가 없으면 세대 수를 뺀다. scenario는 rainScenarioName 값(없으면 null)이다.

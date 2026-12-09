@@ -9,4 +9,7 @@ $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot\..\py.ps1" scripts\course\c08_e3_interpret.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c09_e6_spatial.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c11_cell_info.py
+& "$PSScriptRoot\..\py.ps1" scripts\course\c14_rain_rate.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c06_export_web.py --out web\data
+# 예보 Task 1·7: 기상청 예보 격자(c06이 쓴 web/data/cells를 읽으므로 c06 뒤)
+& "$PSScriptRoot\..\py.ps1" scripts\course\c15_kma_grids.py

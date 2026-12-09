@@ -8,6 +8,7 @@
 // - ② 문장·1차 자료 수치·출처 링크는 index.html에 있고, 이 모듈은 패널 계산 수치(history_list_capture_2025) 하나만 채운다
 // 오류: 자료가 계약과 다르면(facts 값이 숫자가 아님, 은평 동 없음, records.json에 구나 사건 열이 없음, 표기 자리 없음)
 // 그대로 던진다(main.js boot → renderFailed). 값이 있는데 계약 밖이면 던지지 않고 "비공개"로 보인다.
+// story.json·records.json을 받지 못한 경우(Ctx 값 null, 최종 검토 A3)는 던지지 않고 그 자료를 쓰는 자리에 STORY_MISSING 안내를 둔다.
 import { fmtRecord, isContractRecord, MASK_RANGE, MASKED, MASKED_LABEL } from './format.js';
 import { RECORD_COLORS, NO_DATA_COLOR, GU_LINE_COLOR, recordColor } from './colors.js';
 
@@ -286,33 +287,48 @@ function legend() {
   return [el('p', { class: 'legend-title', text: '구별 침수 기록(침수흔적 안 반지하 주택 수)' }), el('ul', {}, ...rows)];
 }
 
+// story.json·records.json을 받지 못했을 때(data.loadCore가 null로 둔다, 최종 검토 A3) 그 자료를 쓰는 자리의 안내(합니다체 한 문장).
+// 화면 전체를 막지 않고 이 자리만 바뀐다. 자료가 있는데 계약과 다르면 전처럼 던진다
+export const STORY_MISSING = Object.freeze({
+  facts: '핵심 수치 자료를 불러오지 못했습니다.',
+  maps: '구별 침수 기록 자료를 불러오지 못했습니다.',
+});
+
 /**
  * @param {HTMLElement} root #s1과 #s2를 담은 요소(main)
- * @param {object} ctx data.loadCore의 Ctx(records, story, gu, dongs, meta)
+ * @param {object} ctx data.loadCore의 Ctx(records, story, gu, dongs, meta). records·story는 받지 못했으면 null
  */
 export function initStory(root, ctx) {
   const s1 = need(root, '#s1');
   const s2 = need(root, '#s2');
+  const hasStory = ctx.story !== null && ctx.story !== undefined;
+  const hasRecords = ctx.records !== null && ctx.records !== undefined;
 
-  // ① 사실 문장(한계 문장은 index.html에서 이 목록보다 앞에 있다)
-  const counts = { eunpyeong_n_dong: countGuDongs(ctx.dongs, EUNPYEONG) };
-  renderFacts(need(s1, '#s1-facts'), factSentences(ctx.story?.facts, counts));
+  // ① 사실 문장(한계 문장은 index.html에서 이 목록보다 앞에 있다). story.json이 없으면 안내 한 줄
+  const facts = need(s1, '#s1-facts');
+  if (hasStory) renderFacts(facts, factSentences(ctx.story.facts, { eunpyeong_n_dong: countGuDongs(ctx.dongs, EUNPYEONG) }));
+  else facts.replaceChildren(el('li', { class: 'placeholder', text: STORY_MISSING.facts }));
 
   // 예보 9개 구 이름(index.html 출처 문장 "2025년 침수예보가 난 9개 구(언론 보도): …"의 콜론 뒤 목록 자리). 이름은 meta.gu의 forecast_2025에서 읽는다
   need(s1, '#s1-forecast-gu').textContent = forecastGuNames(ctx.meta?.gu).join('·');
 
-  // ① 구별 기록 지도 2장(배경 타일 없음)
+  // ① 구별 기록 지도 2장(배경 타일 없음). records.json이 없으면 그림마다 안내 한 줄, 범례는 비운다
   const proj = projectGu(ctx.gu?.features ?? []);
   if (proj.shapes.length === 0) throw new Error('gu.geojson에 구가 없다');
   for (const wave of STORY_WAVES) {
     const fig = need(s1, `figure[data-wave="${wave}"]`);
+    fig.querySelector('svg')?.remove();
+    fig.querySelector('.placeholder')?.remove();
+    if (!hasRecords) {
+      fig.append(el('p', { class: 'placeholder', text: STORY_MISSING.maps }));
+      continue;
+    }
     const cap = need(fig, 'figcaption');
     cap.id = `s1-map-${wave}-title`;
-    fig.querySelector('svg')?.remove();
     fig.append(guMap(proj, ctx.records, wave, cap.id));
   }
-  need(s1, '#s1-legend').replaceChildren(...legend());
+  need(s1, '#s1-legend').replaceChildren(...(hasRecords ? legend() : []));
 
-  // ② 패널 계산 수치
-  need(s2, '[data-fact="history_list_capture_2025"]').textContent = factText(ctx.story?.facts, 'history_list_capture_2025');
+  // ② 패널 계산 수치(story.json이 없으면 '–')
+  need(s2, '[data-fact="history_list_capture_2025"]').textContent = hasStory ? factText(ctx.story.facts, 'history_list_capture_2025') : MISSING;
 }

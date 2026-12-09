@@ -11,7 +11,7 @@
 // 안내 문장이 합니다체인지도 본다(index.html 본문 전체 — 발표용 분석 절 포함 — 와 화면 고정 문구 상수).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import {
   NOTICE_TEXT, HEADER, SUBHEADER, USAGE_TITLE, USAGE_LINES, FIXED_NOTICES, LEGEND_CAPTION, legendRows, LEGEND_LINES, NO_RANK_NOTICE,
   CELLS_LOADING, cellsFailedText, RAIN_LEGEND_CAPTION, scenarioTag,
@@ -19,9 +19,13 @@ import {
 import { COPY_OK, COPY_FAIL } from '../../web/js/view_list.js';
 import { RANK_BASIS } from '../../web/js/report.js';
 import { INFO_FAIL, NO_TIER_NOTICE, PANEL_BASIS } from '../../web/js/view_panel.js';
-import { CARD_TEXT } from '../../web/js/view_dong.js';
+import { CARD_TEXT, CAUTION, cautionHtml } from '../../web/js/view_dong.js';
 import { FACT_TEMPLATES } from '../../web/js/view_story.js';
 import { SECTIONS, TABS } from '../../web/js/state.js';
+import { refsHtml } from '../../web/js/refs.js';
+import { s7Html, s8Html, s5Html, s9Html, s6Html } from '../../web/js/view_evidence.js';
+import { courseHtml } from '../../web/js/view_course.js';
+import { INTERNAL_RE } from '../../web/js/labels.js';
 
 const read = (rel) => readFileSync(new URL(`../../web/${rel}`, import.meta.url), 'utf8');
 
@@ -55,12 +59,15 @@ const screenHits = (file, text) => termHits((SCREEN_FIXED_TERMS[file] ?? []).red
 // index.html 용어 금지 범위(F6). 모든 절(state.SECTIONS)이 범위를 하나씩 가져야 한다(새 절이 검사에서 조용히 빠지지 않게).
 // - 담당자 탭: '시나리오'만 허용한다(고정 용어 "강우 시나리오", 설계 §5.10)
 // - 발표용 분석 절 s5–s9: 분석 용어를 써야 해서 용어 금지 검사에서 뺀다(합니다체 검사는 한다)
+// - 참고문헌 절 s10(화면 v3 Task 7): 마크업은 제목과 목록 자리뿐(목록은 refs.js가 그린다)이라 소개 절 #s1·#s2처럼 모두 금지
+// - 수업 대응 절 s11(화면 v3 Task 6): 과제 기준 문장과 분석 절 이름(FLQ·강우 시나리오 등)을 옮겨 적어 분석 절처럼 뺀다
 // - 절 밖(머리·탭 막대·하위 내비·띠·바닥글): 모두 금지하되, 하위 내비의 분석 절 제목 "⑥ 강우 시나리오 분석"에 든 고정 용어
 //   "강우 시나리오"만 허용한다(낱말 '시나리오' 단독이나 다른 꼴은 여전히 걸린다)
 const OFFICIAL_TERMS = TERMS.filter((t) => t !== '시나리오');
 const NO_TERMS = [];
 const TERM_SCOPE = {
   s1: TERMS, s2: TERMS, s3: OFFICIAL_TERMS, s4: OFFICIAL_TERMS, s5: NO_TERMS, s6: NO_TERMS, s7: NO_TERMS, s8: NO_TERMS, s9: NO_TERMS,
+  s10: TERMS, s11: NO_TERMS,
 };
 const OUTSIDE_FIXED_TERM = '강우 시나리오';
 const termHits = (text, terms) => terms.filter((t) => text.includes(t));
@@ -172,6 +179,20 @@ function jsStrings(src) {
 
 const htmlText = (html) => html.replace(/<!--[\s\S]*?-->/g, ''); // 주석만 뺀다(속성 aria-label·title도 본다)
 
+// ③ 지도 틀(<div class="map-wrap">)의 [시작, 닫는 </div> 위치]. div 깊이를 세어 짝 맞는 닫는 태그를 찾는다
+function mapFrame(s3) {
+  const wrapAt = s3.indexOf('<div class="map-wrap">');
+  assert.ok(wrapAt >= 0, 'map frame');
+  const divs = /<div\b|<\/div>/g;
+  divs.lastIndex = wrapAt;
+  let depth = 0;
+  for (let m = divs.exec(s3); m; m = divs.exec(s3)) {
+    depth += m[0] === '</div>' ? -1 : 1;
+    if (depth === 0) return [wrapAt, m.index];
+  }
+  assert.fail('map frame is not closed');
+}
+
 // 자체 시험은 시험 안의 예제 소스만 쓴다(화면 모듈의 주석 내용에 기대지 않는다)
 test('jsStrings reads string constants, skips comments and regex literals (self-check on example source)', () => {
   const src = [
@@ -233,7 +254,7 @@ test('every section has a term scope; the official tab allows only 시나리오'
 
 test('no developer terms in the page body: outside sections, #s1 #s2, official tab (index.html, 404.html without comments)', () => {
   const { outside, sections } = pageParts(htmlText(read('index.html')));
-  assert.deepEqual(Object.keys(sections).sort(), [...SECTIONS].sort()); // 절 아홉 개를 모두 찾았다(빈 검사가 아니다)
+  assert.deepEqual(Object.keys(sections).sort(), [...SECTIONS].sort()); // 절을 모두 찾았다(빈 검사가 아니다)
   for (const marker of ['<nav id="tabs"', 'data-tab-nav="official"', 'data-tab-nav="intro"', '<footer']) assert.ok(outside.includes(marker), marker);
   assert.deepEqual(outsideHits(outside), [], 'outside sections');
   for (const [id, text] of Object.entries(sections)) assert.deepEqual(termHits(text, TERM_SCOPE[id]), [], `#${id}`);
@@ -242,10 +263,27 @@ test('no developer terms in the page body: outside sections, #s1 #s2, official t
   assert.ok(read('index.html').includes('<!--')); // 주석은 있고 빼고 본다
 });
 
-// 탭 막대·하위 내비 문구와 순서(F6 인터페이스). 소개 탭 하위 내비 이름은 그 절의 제목과 같다
+// ⑧ 참고문헌(#s10) 화면 글자: refs.js가 그리는 상자 제목·안내 줄도 #s10 범위(TERMS 모두 금지)로 본다. 인용 항목(li[data-ref])만 뺀다
+// (문헌 제목·학술지명을 원문 그대로 옮겨 적는 자리라서. 요소 단위로만 빼고, 뺀 수 = 항목 수)
+test('no developer terms in the references screen copy (refsHtml outside the citation entries)', () => {
+  const h = refsHtml();
+  const entries = h.match(/<li data-ref="[^"]+">[\s\S]*?<\/li>/g) ?? [];
+  assert.equal(entries.length, h.split('data-ref=').length - 1);
+  const text = h.replace(/<li data-ref="[^"]+">[\s\S]*?<\/li>/g, '').replace(/<[^>]+>/g, ' ');
+  assert.ok(text.includes('형식과 꼬리표') && text.includes('보는 법')); // 상자 제목·안내 줄을 실제로 본다
+  assert.deepEqual(termHits(text, TERM_SCOPE.s10), []);
+  assert.deepEqual(termHits('확인하지 못한 칸(쪽 등)', TERM_SCOPE.s10), ['칸']); // 자체 확인: 같은 범위가 옛 안내 줄을 잡는다
+});
+
+// 탭 막대·하위 내비 문구와 순서(F6 인터페이스). 소개 탭 하위 내비 이름은 그 절의 제목과 같다.
+// 화면 v3 Task 6: 셋째 탭 "수업 대응"(절 s11 하나)은 하위 내비가 없다. Task 7: 소개 탭 하위 내비 끝에 "⑧ 참고문헌"(s10)
 test('tab bar and sub-navs: labels, order from state TABS, intro labels equal the section titles', () => {
   const html = htmlText(read('index.html'));
-  assert.match(html, /<nav id="tabs"[^>]*>\s*<a href="#s3" data-tab="official">담당자용<\/a>\s*<a href="#s1" data-tab="intro">서비스 소개·검증<\/a>\s*<\/nav>/);
+  assert.match(html, /<nav id="tabs"[^>]*>\s*<a href="#s3" data-tab="official">담당자용<\/a>\s*<a href="#s1" data-tab="intro">서비스 소개·검증<\/a>\s*<a href="#s11" data-tab="course">수업 대응<\/a>\s*<\/nav>/);
+  assert.deepEqual([...html.matchAll(/<a href="#(s\d+)" data-tab="(\w+)">/g)].map((m) => [m[2], m[1]]),
+    Object.entries(TABS).map(([tab, secs]) => [tab, secs[0]])); // 탭 링크 = TABS 순서, 그 탭의 첫 절
+  assert.ok(!html.includes('data-tab-nav="course"'), 'the course tab has no sub-nav');
+  assert.equal(html.match(/<h1 id="s11-title">([^<]+)<\/h1>/)?.[1], '수업 대응');
   const navLinks = (tab) => {
     const m = html.match(new RegExp(`<nav [^>]*data-tab-nav="${tab}"[^>]*>([\\s\\S]*?)</nav>`));
     assert.ok(m, tab);
@@ -257,7 +295,7 @@ test('tab bar and sub-navs: labels, order from state TABS, intro labels equal th
   const intro = navLinks('intro');
   assert.deepEqual(intro.map(([s]) => s), TABS.intro);
   assert.deepEqual(intro.map(([, label]) => label),
-    ['① 호우마다 다른 피해 지역', '② 현재 대응과 빈틈', '③ 지표', '④ 공간분석', '⑤ 예측·검증', '⑥ 강우 시나리오 분석', '⑦ 한계·시사점']);
+    ['① 호우마다 다른 피해 지역', '② 현재 대응과 빈틈', '③ 지표', '④ 공간분석', '⑤ 예측·검증', '⑥ 강우 시나리오 분석', '⑦ 한계·시사점', '⑧ 참고문헌']);
   for (const [s, label] of intro) assert.equal(title(s), label, s);
   assert.equal(title('s3'), '반지하 침수 사전 점검 순위');
   assert.equal(title('s4'), '동별 현황');
@@ -311,7 +349,9 @@ test('official-tab notices and notes are one 합니다 sentence each', () => {
   const { sections } = pageParts(htmlText(read('index.html')));
   const paras = OFFICIAL_SECTIONS.flatMap((id) => [...sections[id].matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)]
     .map((m) => m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).filter((t) => t.endsWith('.')));
-  assert.ok(paras.length >= 5, String(paras.length)); // #s3 안내(class note) 4개와 #s4 빈 화면 안내
+  // #s3 가상 강우 집중 입력 안내(class note) 2개와 #s4 빈 화면 안내. 반지하 주택 정의·침수흔적 거리 두 줄은 주의사항 상자의 명사형
+  // 항목(<li>, 마침표 없음)이라 여기서 세지 않는다(화면 v3 §6.4)
+  assert.ok(paras.length >= 3, String(paras.length));
   for (const t of [...notices, ...paras]) {
     assert.equal(sentenceCount(t), 1, t);
     assert.match(withoutParens(t), /(니다|십시오)\.$/, t); // 합니다체(명령은 -십시오)
@@ -322,35 +362,76 @@ test('official-tab notices and notes are one 합니다 sentence each', () => {
   assert.equal(sentenceCount('밖입니다. 약해집니다.'), 2);
 });
 
-// 반지하 주택 정의 문장은 ③(index.html #s3)과 ④(view_dong CARD_TEXT.homes)가 같은 글자를 쓴다(F16 문체 통일)
-test('the 반지하 주택 definition sentence is the same on screens 3 and 4', () => {
-  const HOMES = '반지하 주택은 지하층에 사람이 사는 건물이 있는 필지(땅) 수이며 가구 수가 아닙니다.';
-  assert.equal(CARD_TEXT.homes, HOMES);
-  const { sections } = pageParts(htmlText(read('index.html')));
-  assert.ok(sections.s3.includes(`<p class="note">${HOMES}</p>`));
-  // 소개 절 ①도 같은 정의를 쓴다(12-06 발표형 개편: 명사형 개조식 꼴)
-  assert.ok(sections.s1.includes('반지하 주택 = 지하층에 사람이 사는 건물이 있는 필지(땅) 수, 가구 수 아님'));
-  assert.ok(!read('index.html').includes('반지하 주택: 지하층'));
+// 주의사항 상자(화면 v3 §6.4): 반지하 주택 정의와 2010·2011년 침수흔적 거리 안내 두 줄을 ③(index.html #s3 지도 아래)과
+// ④(view_dong cautionHtml, 동 안 구역 지도 아래)가 같은 마크업으로 보인다. 두 줄은 담당자 탭에서 유일하게 명사 어미다(합니다체 아님).
+// 해 표기는 다른 담당자 탭 문구와 같은 "2010·2011년"이다
+const HOMES = '반지하 주택 수 = 지하층에 사람이 사는 건물이 있는 필지(땅) 수 · 가구 수 아님';
+// 최종 검토 C11(컨트롤러 판정): 같은 뜻, 변수 이름만 화면 전체 표기 "2010·2011년 침수흔적 거리"로 통일(나머지는 사용자 문구 그대로)
+const TRACE = '2010·2011년 침수흔적 거리 = 순서 계산에만 사용 · 침수 위험 명단 아님';
+const CAUTION_MARKUP = '<aside class="caution" aria-label="주의사항"><p class="caution-title">주의사항</p>'
+  + `<ul><li>${HOMES}</li><li>${TRACE}</li></ul></aside>`;
+const tightMarkup = (html) => html.replace(/>\s+</g, '><').trim(); // 태그 사이 공백·줄바꿈만 지운다(index.html은 여러 줄로 쓴다)
+
+test('caution box: CAUTION holds the two lines verbatim and cautionHtml() renders the fixed markup', () => {
+  assert.equal(CAUTION.title, '주의사항');
+  assert.deepEqual(CAUTION.items, [HOMES, TRACE]);
+  assert.ok(Object.isFrozen(CAUTION) && Object.isFrozen(CAUTION.items));
+  assert.equal(cautionHtml(), CAUTION_MARKUP);
+  assert.equal(cautionHtml(CAUTION), CAUTION_MARKUP);
+  // 넘긴 글자는 HTML로 해석되지 않게 바꾼다
+  assert.equal(cautionHtml({ title: 'a<b', items: ['x & "y"'] }),
+    '<aside class="caution" aria-label="a&lt;b"><p class="caution-title">a&lt;b</p><ul><li>x &amp; &quot;y&quot;</li></ul></aside>');
+  // 명사 어미: 마침표 없음, 다·요로 끝나지 않음
+  for (const t of CAUTION.items) assert.doesNotMatch(t, /[.다요]$/, t);
 });
 
-// 과거 침수흔적 거리 안내도 ③·④가 같은 글자를 쓰고, 해 표기는 다른 담당자 탭 문구와 같은 "2010·2011년"이다
-test('the 2010·2011 trace-distance note is the same on screens 3 and 4', () => {
-  const TRACE = '2010·2011년 침수 위치와의 거리는 순서를 정하는 데만 쓰며, 침수 위험 명단이 아닙니다.';
-  assert.equal(CARD_TEXT.traceNote, TRACE);
+test('caution box: index.html #s3 carries the same markup as view_dong cautionHtml(), under the map', () => {
   const { sections } = pageParts(htmlText(read('index.html')));
-  assert.ok(sections.s3.includes(`<p class="note">${TRACE}</p>`));
+  const boxes = sections.s3.match(/<aside class="caution"[\s\S]*?<\/aside>/g) ?? [];
+  assert.equal(boxes.length, 1);
+  assert.equal(tightMarkup(boxes[0]), cautionHtml());
+  // 지도 칸: 지도 틀(.map-wrap) 다음, 오른쪽 칸(고정 안내·사용 시점) 앞. 범례는 지도 틀 안이다
+  // (화면 v3 Task 3: 넓은 화면에서 지도 왼쪽 아래에 뜬 카드, 좁은 화면에서 지도 바로 아래)
+  const at = (marker) => sections.s3.indexOf(marker);
+  const [wrapAt, wrapEnd] = mapFrame(sections.s3);
+  assert.ok(wrapAt < at('id="s3-legend"') && at('id="s3-legend"') < wrapEnd, 'legend inside the map frame');
+  assert.ok(wrapEnd < at('<aside class="caution"') && at('<aside class="caution"') < at('<div class="panel">'));
+  // ④는 같은 상자를 cautionHtml()로 그린다(주석을 뺀 소스에서 부르는 곳이 있다)
+  assert.match(read('js/view_dong.js').replace(/\/\/.*$/gm, ''), /cautionHtml\(\)/);
+});
+
+test('the two caution lines no longer appear as the old 합니다 sentences anywhere on screen', () => {
+  const page = read('index.html'); // 주석까지 본다
+  const strings = [...SCREEN_JS, 'js/view_evidence.js', 'js/report.js'].flatMap((f) => jsStrings(read(f)));
+  for (const old of ['가구 수가 아닙니다', '침수 위험 명단이 아닙니다', '순서를 정하는 데만 쓰며']) {
+    assert.equal(page.split(old).length - 1, 0, `index.html: ${old}`);
+    assert.ok(!strings.some((s) => s.includes(old)), `screen strings: ${old}`);
+  }
+  assert.ok(!Object.hasOwn(CARD_TEXT, 'homes') && !Object.hasOwn(CARD_TEXT, 'traceNote')); // ④도 두 안내 대신 상자 하나
+  const { sections } = pageParts(htmlText(page));
+  // 소개 절 ①의 정의(12-06 발표형 개편: 명사형 개조식 꼴)는 그대로다
+  assert.ok(sections.s1.includes('반지하 주택 = 지하층에 사람이 사는 건물이 있는 필지(땅) 수, 가구 수 아님'));
+  assert.ok(!page.includes('반지하 주택: 지하층'));
   for (const id of OFFICIAL_SECTIONS) assert.ok(!sections[id].includes('2010–11'), id);
 });
 
-// 넓은 화면에서 구역 상세 패널을 열어도 고정 안내(우선 대응 가구 등)가 첫 화면에 남도록, 오른쪽 칸의 맨 앞은 고정 안내다
-test('#s3 right column: fixed notices first, then the zone panel, then the usage block', () => {
+// 오른쪽 칸의 맨 앞은 고정 안내(우선 대응 가구 등), 그다음 사용 시점이다. 구역 상세는 화면 v3 Task 4부터 지도 틀(.map-wrap) 안의
+// 지도 위 카드(좁은 화면은 아래 시트)라 오른쪽 칸에 없다. 카드는 지도·범례 다음에 와서 키보드 순서가 지도 → 범례 → 카드다
+test('#s3 right column: fixed notices first, then the usage block; the zone panel is a card inside the map frame', () => {
   const html = htmlText(read('index.html'));
   const col = html.match(/<div class="panel">([\s\S]*?)\r?\n {6}<\/div>\r?\n {4}<\/div>/)?.[1];
   assert.ok(col, 'panel column');
   const at = (marker) => col.indexOf(marker);
-  for (const m of ['<ul id="s3-fixed"', '<aside id="zone-panel"', '<div class="usage">']) assert.ok(at(m) >= 0, m);
+  for (const m of ['<ul id="s3-fixed"', '<div class="usage">']) assert.ok(at(m) >= 0, m);
   assert.match(col, /^\s*<ul id="s3-fixed"/);
-  assert.ok(at('<ul id="s3-fixed"') < at('<aside id="zone-panel"') && at('<aside id="zone-panel"') < at('<div class="usage">'));
+  assert.ok(at('<ul id="s3-fixed"') < at('<div class="usage">'));
+  assert.ok(!col.includes('id="zone-panel"'), 'zone panel left the right column');
+  const { sections } = pageParts(html);
+  const [wrapAt, wrapEnd] = mapFrame(sections.s3);
+  const s3At = (marker) => sections.s3.indexOf(marker);
+  assert.equal(sections.s3.split('<aside id="zone-panel"').length - 1, 1);
+  assert.ok(wrapAt < s3At('id="map"') && s3At('id="map"') < s3At('id="s3-legend"') && s3At('id="s3-legend"') < s3At('<aside id="zone-panel"')
+    && s3At('<aside id="zone-panel"') < wrapEnd, 'zone panel inside the map frame, after the map and the legend');
 });
 
 // 합니다체: 문장 끝 "다."는 "니다."여야 한다(구어체 "요."도 없어야 한다)
@@ -373,3 +454,121 @@ test('guide sentences use the 합니다 style (page body and fixed screen string
 
 test('footer states both coordinate systems', () =>
   assert.ok(readFileSync('web/index.html', 'utf8').includes('좌표계: 분석 EPSG:5179(UTM-K), 지도 표시 EPSG:3857(웹 메르카토르)')));
+
+// 제작 주체 표기(화면 v3 Task 3 수정 1회차, 명세 반목표 "정부 서비스로 오인될 화면"): 파란 상단 막대·담당자용 탭만 보면 서울시·공공기관 서비스로
+// 읽힐 수 있어 바닥글에 한 줄을 둔다(띠가 아님). 문구는 정확히 이 한 줄, index.html에 한 번, 바닥글 안이다. 팀원 이름은 적지 않는다
+const MAKER_LINE = '수업 프로젝트 시제품(스마트도시데이터분석 2026-2) · 공공기관 공식 서비스 아님';
+test('footer carries the maker line once: a course prototype, not an official public service', () => {
+  const html = read('index.html');
+  assert.equal(html.split(MAKER_LINE).length - 1, 1);
+  const footer = html.slice(html.indexOf('<footer'), html.indexOf('</footer>'));
+  assert.ok(footer.includes(`<p>${MAKER_LINE}</p>`), 'a plain paragraph inside the footer');
+  assert.ok(!/<div class="band|role="alert"/.test(footer));
+});
+
+// 후속 수정 G3(12-07 사용자 "시제품 꼬리표 떼고"): 최종 검토 B1에서 머리 제목 옆에 붙인 "수업 프로젝트 시제품" 표지를 뗀다. 머리는 B1 이전으로
+// (제목 글자만, 480px 이하 머리 규칙 없음). 제작 주체는 바닥글 줄 하나로만 밝힌다(작업 전부터 있던 줄 그대로)
+test('the header carries the brand title only (no prototype chip); the maker line stays in the footer, once', () => {
+  const html = read('index.html');
+  const top = html.slice(html.indexOf('<header class="top">'), html.indexOf('</header>'));
+  assert.ok(top.includes('<p class="brand">서울 반지하 침수 점검 우선순위</p>'), 'brand line is the title only');
+  assert.ok(!html.includes('proto-chip'), 'no chip markup');
+  assert.equal(html.split('수업 프로젝트 시제품').length - 1, 1); // 바닥글 줄만
+  assert.ok(html.slice(html.indexOf('<footer')).includes(MAKER_LINE));
+  const css = read('css/main.css');
+  assert.ok(!css.includes('.proto-chip'), 'no chip rule');
+  assert.doesNotMatch(css, /@media \(max-width: 480px\) \{\s*\.brand/, 'no narrow-screen header rule added for the chip');
+  assert.match(css, /\.brand \{ margin: 0; font-size: 16px; font-weight: 700; line-height: 48px; white-space: nowrap; \}/);
+});
+
+// ---- 후속 수정 G4·G5(12-07 사용자 "시제품 꼬리표 떼고 내부용어나 미정 이런 거 떼. 보기 안 좋아") ----
+// 모든 절의 화면 글자: index.html 본문(주석·바닥글 제외), 화면 모듈 문자열(①② view_story, ③④ 담당자 탭 모듈·문안, 지도·진입점),
+// ③–⑦ 절 빌더 출력(실자료, 접힌 표·자료 주석·판정 문장 포함), ⑧ 참고문헌(인용 항목 = 서지 원문 제외), 수업 대응(저장소 파일 링크 이름 제외).
+// 그림 안 약어 줄(PNG 안 글자 풀이)은 Part 1 잔여 R5에서 그림 글자를 화면 표기로 다시 그려 없앴다(예외 없음, 그림 글자 자체는
+// tests/course/test_figures.py가 같은 INTERNAL_RE로 본다)
+const readData = (name) => JSON.parse(readFileSync(new URL(`../../web/data/${name}`, import.meta.url), 'utf8'));
+const decodeHtml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const htmlLines = (html) => decodeHtml(html.replace(/<(?:li|p|dt|dd|th|td|h\d|summary|figcaption|title|caption)\b/g, '\n$&').replace(/<[^>]+>/g, ' '))
+  .split('\n').map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const attrTexts = (html) => [...html.matchAll(/\b(?:alt|aria-label|title)="([^"]*)"/g)].map((m) => decodeHtml(m[1]));
+const FIG_ABBR_LINE = /그림 안 약어/;
+function screenTexts() {
+  const ev = Object.fromEntries(['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'].map((n) => [n, readData(`evidence/${n}.json`)]));
+  const page = htmlText(read('index.html'));
+  const body = page.slice(0, page.indexOf('<footer')) + page.slice(page.indexOf('</footer>'));
+  const builders = {
+    s7: s7Html({ e1: ev.e1, e2: ev.e2, e5: ev.e5 }, readData('indicators.json')), s8: s8Html({ e6: ev.e6 }),
+    s5: s5Html({ e1: ev.e1, e2: ev.e2, e3: ev.e3, e4: ev.e4 }), s9: s9Html({ e7: ev.e7, e1: ev.e1, rain_rate: readData('rain_rate.json') }), s6: s6Html(),
+    s10: refsHtml().replace(/<li data-ref="[^"]+">[\s\S]*?<\/li>/g, ''),
+    s11: courseHtml().replace(/(<a [^>]*target="_blank"[^>]*>)[^<]*(<\/a>)/g, '$1$2'),
+  };
+  // 수업 대응의 과제 기준 칸(과제 안내 원문 요약)은 따로 표시한다(G5 표준 약어 규칙의 예외: 과제 안내의 기법 이름 그대로)
+  const criteria = [...builders.s11.matchAll(/<td class="col-criterion"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => decodeHtml(m[1]));
+  builders.s11 = builders.s11.replace(/<td class="col-criterion"[^>]*>[\s\S]*?<\/td>/g, '');
+  const out = criteria.map((text) => ({ where: 's11-criterion', text }));
+  for (const t of [...htmlLines(body), ...attrTexts(body)]) out.push({ where: 'index.html', text: t });
+  for (const f of ['js/view_story.js', 'js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/report.js', 'js/map.js', 'js/main.js']) {
+    for (const t of jsStrings(read(f))) out.push({ where: f, text: t });
+  }
+  for (const [id, h] of Object.entries(builders)) for (const t of [...htmlLines(h), ...attrTexts(h)]) out.push({ where: id, text: t });
+  return out;
+}
+
+// G4: 미정·임시 꼴 표현(사실은 그대로, 표현만 바꿈). ⑧ 서지 원문 제목은 인용 항목이라 범위 밖
+const UNDECIDED = /미정|임시|미확인|준비 중|미구현|확인 필요|예정|추후|TBD|Part 2/;
+test('G4: no undecided or provisional wording anywhere on screen (all sections, folded tables and notes included)', () => {
+  const all = screenTexts();
+  assert.ok(all.length > 1500, String(all.length)); // 실제로 모든 절을 읽는다
+  for (const id of ['index.html', 's7', 's8', 's5', 's9', 's6', 's10', 's11', 'js/view_scenario.js']) assert.ok(all.some((x) => x.where === id), id);
+  assert.deepEqual(all.filter((x) => UNDECIDED.test(x.text)).map((x) => `${x.where}: ${x.text}`), []);
+});
+
+test('G4: ② limit line and the initial section placeholders', () => {
+  const html = read('index.html');
+  assert.ok(html.includes('<li>서울시 대응 내용 = 공개 보도·설명자료 기준(자치구별 실제 점검·연락 방식은 다루지 않음)</li>'));
+  // 절 자리의 첫 글자 = 적재 중 안내(파일을 받기 전). 받지 못하면 빌더가 "자료를 불러오지 못했습니다."로 바꾼다
+  assert.equal(html.split('<p class="placeholder">불러오는 중입니다.</p>').length - 1, 7);
+  assert.ok(!html.includes('준비 중'));
+});
+
+// G5: 팀 안에서만 쓰는 코드(labels.INTERNAL_RE: 순위·변수 코드, 검증 단계·계획 번호, 결과 파일 이름, 팀 요건 번호) 없음.
+// 예외: 바닥글, ⑧ 인용 항목, 수업 대응 저장소 파일 링크 이름(실제 파일·노트북 이름). 그림 안 약어 줄은 Part 1 잔여 R5에서 없앴다
+test('G5: no team-internal codes in any screen text (all sections, folded tables, notes, cards, legends and copies)', () => {
+  const all = screenTexts();
+  const hits = all.filter((x) => INTERNAL_RE.test(x.text));
+  assert.deepEqual(hits.map((x) => `${x.where}: ${x.text}`), []);
+  assert.equal(all.filter((x) => FIG_ABBR_LINE.test(x.text)).length, 0); // 그림 안 약어 줄 없음(그림 글자를 다시 그림)
+  // 자체 확인: 코드 정규식이 옛 자료 주석·판정 문장 꼴을 잡는다(F1은 표준 지표 이름이라 잡지 않는다)
+  for (const s of ['E2 선택 서비스 모형 G1', 'rain60은', 'L0·I1보다', 'p_perm 0.3568', '겹밖 예측', 'c12 블록', 'F15 판정', 'D17 질문', 'Task 8', 'R1-1', 'e1.json'])
+    assert.ok(INTERNAL_RE.test(s), s);
+  for (const s of ['정밀도·재현율 조화 평균(F1)', 'FABDEM V1-2', 'EPSG:5179', 'R1 목표 설정', '2010–11', 'CC BY-NC-SA 4.0']) assert.ok(!INTERNAL_RE.test(s), s);
+});
+
+// G5: 표준 약어(AUC·PR-AUC·F1·SHAP·MAUP·LISA·Moran's I·EPSG)는 쉬운 우리말 이름 뒤 괄호 안에서만 쓴다(상자·표 제목의 채점 기법 괄호 포함).
+// 예외: 수업 대응 과제 기준 칸(과제 안내 원문), 좌표계 문장(바닥글 #crs·README와 같은 글자, 과제 R4가 좌표계 명시를 요구)
+const STD_ABBR = /(?<![A-Za-z0-9_-])(PR-AUC|AUC|F1|SHAP|MAUP|LISA|Moran's I|EPSG)(?![A-Za-z0-9_])/g;
+const CRS_PHRASE = 'EPSG:5179(UTM-K), 지도 표시 EPSG:3857(웹 메르카토르)';
+const insideParens = (text, at) => {
+  let depth = 0;
+  for (let i = 0; i < at; i += 1) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')') depth = Math.max(0, depth - 1);
+  }
+  return depth > 0;
+};
+const bareAbbr = (text) => [...text.replaceAll(CRS_PHRASE, '').matchAll(STD_ABBR)].filter((m) => !insideParens(text.replaceAll(CRS_PHRASE, ''), m.index)).map((m) => m[1]);
+test('G5: standard abbreviations appear only in parentheses after a plain Korean name', () => {
+  assert.deepEqual(bareAbbr('정밀도-재현율 곡선 면적(PR-AUC) · 맞힐 확률(AUC)'), []); // 자체 확인
+  assert.deepEqual(bareAbbr('서울 전체 AUC: 0.9 · F1(5%)'), ['AUC', 'F1']);
+  const hits = screenTexts().filter((x) => x.where !== 's11-criterion' && bareAbbr(x.text).length);
+  assert.deepEqual(hits.map((x) => `${x.where}: ${x.text}`), []);
+});
+
+// 후속 수정 m11: 공개로 나가는 파일(publish.py 반출 목록: web/**, tests/web/** …)의 주석에 비공개 연구 갈래 이름을 남기지 않는다(중립 문구)
+test('public web and test files do not mention the private research track', () => {
+  const track = ['논문', '트랙'].join(' ');
+  const dir = (rel) => readdirSync(new URL(`../../${rel}/`, import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `${rel}/${f}`);
+  const files = [...dir('web/js'), ...dir('tests/web')];
+  assert.ok(files.length > 30);
+  for (const f of files) assert.ok(!readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').includes(track), f);
+});

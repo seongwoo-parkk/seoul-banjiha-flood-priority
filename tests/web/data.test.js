@@ -119,25 +119,135 @@ test('loadCellInfo rejects server errors and does not cache the failure', async 
   assert.equal(calls.filter((c) => c === 'cell_info/11380.json').length, 2);
 });
 
-test('a missing core file rejects with its name and status', async (t) => {
-  stubFetch(t, { missing: ['records.json'] });
-  await assert.rejects(loadCore('/fx/'), /records\.json.*404/);
-});
-
-test('indicators.json is optional (404 means absent)', async (t) => {
-  stubFetch(t, { missing: ['indicators.json'] });
-  const ctx = await loadCore('/fx/');
-  assert.equal(ctx.indicators, undefined);
-  assert.equal(ctx.dongs.size, 6);
-});
-
-test('indicators.json failures other than 404 are errors', async (t) => {
-  await t.test('server error', async (t2) => {
-    stubFetch(t2, { status: { 'indicators.json': 500 } });
-    await assert.rejects(loadCore('/fx/'), /indicators\.json.*500/);
+// 최종 검토 A3(12-07): 핵심 파일(meta·dong.geojson·gu.geojson·dong_table)은 어느 실패든 거부한다(오류 띠만 남는다)
+test('a missing or failing core file rejects with its name and status', async (t) => {
+  for (const file of ['meta.json', 'dong.geojson', 'gu.geojson', 'dong_table.json']) {
+    await t.test(`${file} 404`, async (t2) => {
+      stubFetch(t2, { missing: [file] });
+      await assert.rejects(loadCore('/fx/'), new RegExp(`${file.replace('.', '\\.')}.*404`));
+    });
+  }
+  await t.test('dong_table.json server error', async (t2) => {
+    stubFetch(t2, { status: { 'dong_table.json': 500 } });
+    await assert.rejects(loadCore('/fx/'), /dong_table\.json.*500/);
   });
-  await t.test('network error', async (t2) => {
-    stubFetch(t2, { fail: ['indicators.json'] });
+  await t.test('gu.geojson network error', async (t2) => {
+    stubFetch(t2, { fail: ['gu.geojson'] });
     await assert.rejects(loadCore('/fx/'), /fetch failed/);
   });
+});
+
+// 최종 검토 A3(12-07): 소개 절·동별 현황 기록 칸만 쓰는 파일(indicators·records·story)은 어느 실패든(404·서버 오류·네트워크·깨진 JSON)
+// null로 두고 화면 전체를 막지 않는다. 그 파일을 쓰는 자리가 제 안내를 보인다(③-2 카드 자리, ①② 사실·지도, ④ 과거 침수 기록)
+test('optional files (indicators, records, story) resolve null on any failure and the core context still loads', async (t) => {
+  for (const file of ['indicators.json', 'records.json', 'story.json']) {
+    const key = file.replace('.json', '');
+    for (const [kind, opts] of [['404', { missing: [file] }], ['server error', { status: { [file]: 500 } }], ['network error', { fail: [file] }]]) {
+      await t.test(`${file} ${kind}`, async (t2) => {
+        stubFetch(t2, opts);
+        const ctx = await loadCore('/fx/');
+        assert.equal(ctx[key], null);
+        assert.equal(ctx.dongs.size, 6);
+        assert.equal(ctx.meta.contract, '1.1');
+        for (const other of ['indicators', 'records', 'story'].filter((k) => k !== key)) assert.notEqual(ctx[other], null, other);
+      });
+    }
+  }
+  await t.test('broken JSON', async (t2) => {
+    t2.mock.method(globalThis, 'fetch', async (url) => {
+      const rel = String(url).replace(/^\/fx\//, '');
+      if (rel === 'story.json') return new Response('{ not json');
+      return new Response(await readFile(new URL(rel, FIXTURE)));
+    });
+    const ctx = await loadCore('/fx/');
+    assert.equal(ctx.story, null);
+    assert.equal(ctx.dongs.size, 6);
+  });
+  await t.test('all three at once', async (t2) => {
+    stubFetch(t2, { missing: ['indicators.json'], status: { 'records.json': 503 }, fail: ['story.json'] });
+    const ctx = await loadCore('/fx/');
+    assert.deepEqual([ctx.indicators, ctx.records, ctx.story], [null, null, null]);
+    assert.equal(ctx.gu.features.length, 2);
+  });
+});
+
+// 후속 수정 m9: 보조 파일 실패는 화면을 막지 않되 개발자 도구에서 원인을 볼 수 있게 console.warn(주소, 오류)을 남긴다(성공하면 남기지 않는다)
+test('optional file failures leave a console warning with the file address and the error', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  stubFetch(t, { missing: ['indicators.json'], status: { 'records.json': 503 }, fail: ['story.json'] });
+  await loadCore('/fx/');
+  const calls = warn.mock.calls.map((c) => c.arguments);
+  assert.deepEqual(calls.map((a) => a[0]).sort(), ['/fx/indicators.json', '/fx/records.json', '/fx/story.json']);
+  for (const a of calls) assert.ok(a[1] instanceof Error, String(a[0]));
+  assert.match(String(calls.find((a) => a[0] === '/fx/records.json')[1].message), /503/);
+  warn.mock.resetCalls();
+  stubFetch(t);
+  await loadCore('/fx/');
+  assert.equal(warn.mock.callCount(), 0);
+});
+// 예보 Task 5: 기상청 예보 격자 중심(kma_grids.json)과 강도 안내 자료(rain_rate.json, Task 6이 만든다)는 첫 화면에 받지 않고 처음 쓸 때 한 번 받는다.
+// 격자 받기 실패는 다시 시도할 수 있고, 강도 안내 자료는 없거나(404) 받지 못하면 null이다(화면은 강도 안내 줄만 뺀다)
+const WEB_DATA = new URL('../../web/data/', import.meta.url);
+function stubForecastFetch(t, { gridsStatus = () => 200, rateStatus = 404 } = {}) {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const rel = String(url).replace(/^\/fx\//, '');
+    calls.push(rel);
+    if (rel === 'kma_grids.json') {
+      const s = gridsStatus();
+      return s === 200 ? new Response(await readFile(new URL(rel, WEB_DATA))) : new Response('error', { status: s });
+    }
+    if (rel === 'rain_rate.json') {
+      return rateStatus === 200 ? new Response(JSON.stringify({ contract: '1.2', bins: [], years: [2020, 2022, 2023, 2024], note: 'x' }))
+        : new Response('not found', { status: rateStatus });
+    }
+    return new Response(await readFile(new URL(rel, FIXTURE)));
+  });
+  return calls;
+}
+
+test('loadForecastGrids: not on the first screen, fetched once, a failure can be retried', async (t) => {
+  let status = 500;
+  const calls = stubForecastFetch(t, { gridsStatus: () => status });
+  const ctx = await loadCore('/fx/');
+  assert.ok(!calls.includes('kma_grids.json'));
+  await assert.rejects(ctx.loadForecastGrids(), /kma_grids\.json.*500/);
+  status = 200;
+  const a = await ctx.loadForecastGrids();
+  const b = await ctx.loadForecastGrids();
+  assert.equal(a, b);
+  assert.equal(a.length, 32);
+  assert.deepEqual(Object.keys(a[0]).sort(), ['lat', 'lng', 'nx', 'ny']);
+  assert.equal(calls.filter((c) => c === 'kma_grids.json').length, 2);
+});
+
+test('loadRainRate: optional, null when missing or failing, fetched once', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  for (const rateStatus of [404, 500]) {
+    const calls = stubForecastFetch(t, { rateStatus });
+    const ctx = await loadCore('/fx/');
+    assert.ok(!calls.includes('rain_rate.json'));
+    assert.equal(await ctx.loadRainRate(), null);
+    assert.equal(await ctx.loadRainRate(), null);
+    assert.equal(calls.filter((c) => c === 'rain_rate.json').length, 1);
+  }
+  stubForecastFetch(t, { rateStatus: 200 });
+  const ctx = await loadCore('/fx/');
+  assert.deepEqual((await ctx.loadRainRate()).years, [2020, 2022, 2023, 2024]);
+});
+
+// 예보 Task 6: 생성 파일(web/data/rain_rate.json, c14)이 생겼으므로 실제 파일을 그대로 받는다(선택 파일 규칙은 그대로)
+test('loadRainRate loads the generated web/data/rain_rate.json', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const rel = String(url).replace(/^\/fx\//, '');
+    calls.push(rel);
+    return new Response(await readFile(new URL(rel, rel === 'rain_rate.json' ? WEB_DATA : FIXTURE)));
+  });
+  const ctx = await loadCore('/fx/');
+  const doc = await ctx.loadRainRate();
+  assert.deepEqual(doc.years, [2020, 2022, 2023, 2024]);
+  assert.equal(doc.bins.length, 7);
+  assert.deepEqual(doc.bins.map((b) => [b.lo, b.hi]), [[null, 20], [20, 30], [30, 40], [40, 50], [50, 60], [60, 80], [80, null]]);
+  assert.equal(calls.filter((c) => c === 'rain_rate.json').length, 1);
 });

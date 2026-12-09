@@ -3,10 +3,15 @@
 # Lines: default (empty hash: no gu chosen yet, so the gu prompt and no zones or dong rows), the same screen with Eunpyeong chosen,
 # two old bookmarks (#s3 and #s4 with rain=u60, view=risk_seoul), #s1 #s2 #s7 #s8 #s5 #s9 #s6,
 # past storm p2025, virtual storm, virtual storm centred outside the selected gu (Gangnam deep link with the Eunpyeong centre:
-# the outside_gu notice line), zone panel (none and storm), #s4 dong page.
+# the outside_gu notice line), zone panel (none and storm), #s4 dong page, #s11 course tab rows (screen v3 Task 6),
+# #s10 reference entries (screen v3 Task 7, appended last so the earlier line numbers stay), then the forecast lines (forecast task 5:
+# the 24 h forecast on a static server without functions shows the failure line once, the 60 mm assumption shows the inspect action
+# level once, the zone panel under the 40 mm assumption has the rain row).
 # Expected counts that depend on the data come from tests/web/count.mjs (inscope, dongs, topcell, dongtop, dongitems) and
-# view_evidence.S5_TABLE_COUNT; the rest are fixed by the page (goal paragraph 1, source links 6, evidence tables 1/4/3,
-# limits 15, implications 3, panel rows 7, plus the rain row in a scenario 8, outside-gu notice 1).
+# view_evidence.S5_TABLE_COUNT; the course rows come from view_course.COURSE_ROWS.length; the reference entries from the
+# entries of refs.REF_GROUPS; the rest are fixed by the page
+# (goal paragraph 1, source links 6, evidence tables 1/4/4 (forecast task 6 added the #s9 rain-rate table), limits 15,
+# implications 3, panel rows 7, plus the rain row in a scenario 8, outside-gu notice 1).
 # OSM tiles stay blocked (smoke.ps1 default). Run from any folder; the repository root is two levels above this script.
 # Exit code 0 when every line is OK, 1 when any line fails (or an expected count cannot be computed).
 param(
@@ -33,11 +38,19 @@ try {
     # start of the outside_gu notice text (view_scenario NOTICE_TEXT), built from code points so this file stays ASCII
     # (Windows PowerShell 5.1 reads a BOM-less script in the ANSI code page); smoke.ps1 passes it to node as UTF-8 base64
     $outsideGu = -join (@(0xAC15, 0xC6B0, 0x20, 0xC911, 0xC2EC, 0xC774, 0x20, 0xACE0, 0xB978, 0x20, 0xAD6C, 0x20, 0xBC16) | ForEach-Object { [char]$_ })
+    # forecast task 5: the forecast failure status line (view_scenario forecastFailedText) and the inspect action level label
+    # (forecast actionLevel, shown once in the action box), built from code points like the line above
+    $fcFail = -join (@(0xC608, 0xBCF4, 0xB97C, 0x20, 0xBD88, 0xB7EC, 0xC624, 0xC9C0, 0x20, 0xBABB, 0xD588, 0xC2B5, 0xB2C8, 0xB2E4) | ForEach-Object { [char]$_ })
+    $inspectLabel = -join (@(0xC0AC, 0xC804, 0x20, 0xC810, 0xAC80, 0xB7, 0xC5F0, 0xB77D, 0x20, 0xAD8C, 0xACE0) | ForEach-Object { [char]$_ })
     try {
         $top = Get-Count topcell $gu
         $dongTop = Get-Count dongtop $gu
         $s5 = "$(& $node -e "import('./web/js/view_evidence.js').then((m) => console.log(m.S5_TABLE_COUNT))")".Trim()
         if ($LASTEXITCODE -ne 0 -or $s5 -notmatch '^\d+$') { throw 'S5_TABLE_COUNT failed' }
+        $course = "$(& $node -e "import('./web/js/view_course.js').then((m) => console.log(m.COURSE_ROWS.length))")".Trim()
+        if ($LASTEXITCODE -ne 0 -or $course -notmatch '^\d+$') { throw 'COURSE_ROWS.length failed' }
+        $refs = "$(& $node -e "import('./web/js/refs.js').then((m) => console.log(m.REF_GROUPS.flatMap((g) => g.refs).length))")".Trim()
+        if ($LASTEXITCODE -ne 0 -or $refs -notmatch '^\d+$') { throw 'REF_GROUPS entries failed' }
         $cases = @(
             @('default (empty hash): gu prompt', '', 'data-prompt="gu"', 1),
             @('default (empty hash): no zones before a gu is chosen', '', $inScope, 0),
@@ -52,7 +65,7 @@ try {
             @('#s7 indicator tables', '#s7', 'data-ev="s7"', 1),
             @('#s8 spatial tables', '#s8', 'data-ev="s8"', 4),
             @('#s5 validation tables', '#s5', 'data-ev="s5"', $s5),
-            @('#s9 rain scenario tables', '#s9', 'data-ev="s9"', 3),
+            @('#s9 rain scenario tables', '#s9', 'data-ev="s9"', 4),
             @('#s6 limits', '#s6', 'data-limit=', 15),
             @('#s6 implications', '#s6', 'data-implication=', 3),
             @('past storm p2025: in-scope zones', "#s3/gu=$gu/rain=p2025/budget=10/view=risk_gu", $inScope, (Get-Count inscope $gu p2025 10)),
@@ -61,7 +74,12 @@ try {
             @('zone panel rows', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-panel-row', 7),
             @('zone panel rows, virtual storm', "#s3/gu=$gu/rain=$storm/budget=10/cell=$top/view=risk_gu", 'data-panel-row', 8),
             @('#s4 dong page zone items', "#s4/gu=$gu/rain=none/budget=10/dong=$dongTop/view=risk_gu", 'data-zone-item',
-                (Get-Count dongitems $gu none 10 $dongTop))
+                (Get-Count dongitems $gu none 10 $dongTop)),
+            @('#s11 course rows', '#s11', 'data-course-row', $course),
+            @('#s10 references', '#s10', 'data-ref', $refs),
+            @('forecast 24 h on a static server (no functions): failure line', "#s3/gu=$gu/rain=fc24/budget=10/view=risk_gu", $fcFail, 1),
+            @('assumed forecast 60 mm: inspect action level', "#s3/gu=$gu/rain=fx60/budget=10/view=risk_gu", $inspectLabel, 1),
+            @('zone panel rows, assumed forecast 40 mm', "#s3/gu=$gu/rain=fx40/budget=10/cell=$top/view=risk_gu", 'data-panel-row', 8)
         )
     } catch {
         Write-Host "FAIL expected counts: $($_.Exception.Message)"

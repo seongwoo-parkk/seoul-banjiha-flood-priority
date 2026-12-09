@@ -8,7 +8,7 @@ import { distKm, cellBounds, cellsBounds, inBounds, inPolygon, inFeatures } from
 import { SEOUL_BOUNDS } from '../../web/js/basemap.js';
 import {
   interpIdx, stormRain, normalizeInput, relativeRisk, rankGu, allocateBudget, scenarioNotes, priorityCells,
-  OFFICIAL_RAIN_MM, cellIdx, cellRainMm, rainScenarioName,
+  OFFICIAL_RAIN_MM, cellIdx, cellRainMm, rainScenarioName, forecastBaseLabel,
 } from '../../web/js/scenario.js';
 
 const LV = Array.from({ length: 23 }, (_, k) => 10 + 5 * k); const flat = (v) => LV.map(() => v);
@@ -119,4 +119,38 @@ test('rainScenarioName for each rain choice', () => {
   assert.equal(rainScenarioName({ kind: 'storm', center: [37.6, 126.9], peakMm: 80, radiusKm: 3 }), '가상 강우 집중');
   assert.throws(() => rainScenarioName({ kind: 'preset', id: 'p2030' }), RangeError);
   assert.throws(() => rainScenarioName({ kind: 'gu', mmByGu: {}, defaultMm: 60 }), RangeError);
+});
+
+// 예보 Task 4: 기상청 예보 {kind:'forecast', mode}·예보 가정(시연) {kind:'fxassume', mm}. 구역 강우는 그리기 직전에 붙는 rain.mmById(구역 id → mm),
+// 발표 표기는 rain.baseLabel(실제 예보만). idx = 표 보간(10mm 미만은 10mm 단계)
+test('cellIdx and cellRainMm read rain.mmById for forecast and assumed forecast', () => {
+  for (const base of [{ kind: 'forecast', mode: 'h24' }, { kind: 'forecast', mode: 'all' }, { kind: 'fxassume', mm: 60 }]) {
+    const rain = (mm) => ({ ...base, mmById: new Map([[CELL.id, mm]]), baseLabel: null });
+    assert.equal(cellIdx(CELL, rain(60), LV), 2 ** 10);
+    assert.ok(Math.abs(cellIdx(CELL, rain(62.5), LV) - 2 ** 10.5) < 1e-9);
+    assert.equal(cellIdx(CELL, rain(5), LV), CELL.idx[0]);                                  // 10mm 미만 = 10mm 단계
+    assert.equal(cellIdx(CELL, rain(0), LV), CELL.idx[0]);
+    assert.equal(cellRainMm(CELL, rain(33)), 33);
+    assert.throws(() => cellIdx(CELL, { ...base }, LV), RangeError);                         // mmById 없음
+    assert.throws(() => cellIdx(CELL, { ...base, mmById: new Map() }, LV), RangeError);      // 이 구역 값 없음
+    assert.throws(() => cellIdx(CELL, rain(NaN), LV), RangeError);
+    assert.throws(() => cellRainMm(CELL, { ...base }), RangeError);
+    assert.throws(() => cellRainMm(CELL, { ...base, mmById: new Map([[CELL.id, Infinity]]) }), RangeError);
+  }
+});
+test('rainScenarioName for forecast and assumed forecast, with the issue label on real forecasts only', () => {
+  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'h24', baseLabel: '7일 5시 발표' }), '기상청 예보 앞으로 24시간 · 7일 5시 발표');
+  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'all', baseLabel: '7일 23시 발표' }), '기상청 예보 일주일 내 · 7일 23시 발표');
+  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'h24' }), '기상청 예보 앞으로 24시간');
+  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'all', baseLabel: null }), '기상청 예보 일주일 내');
+  assert.equal(rainScenarioName({ kind: 'fxassume', mm: 40 }), '예보 가정(시연): 이틀 뒤 시간당 40mm');
+  assert.equal(rainScenarioName({ kind: 'fxassume', mm: 60, baseLabel: '7일 5시 발표' }), '예보 가정(시연): 이틀 뒤 시간당 60mm');
+  assert.throws(() => rainScenarioName({ kind: 'forecast', mode: 'h48' }), RangeError);
+  assert.throws(() => rainScenarioName({ kind: 'fxassume', mm: 50 }), RangeError);
+});
+test('forecastBaseLabel: issue time → "D일 H시 발표"', () => {
+  assert.equal(forecastBaseLabel('2026-12-07T05:00+09:00'), '7일 5시 발표');
+  assert.equal(forecastBaseLabel('2026-12-31T23:00+09:00'), '31일 23시 발표');
+  assert.equal(forecastBaseLabel(null), null);
+  assert.equal(forecastBaseLabel('yesterday'), null);
 });

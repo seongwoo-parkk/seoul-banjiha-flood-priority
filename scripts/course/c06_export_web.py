@@ -1,4 +1,4 @@
-"""c06: 웹 데이터 계약 v1.2 내보내기(web/data/의 유일한 작성자, D16).
+"""c06: 웹 데이터 계약 v1.2 내보내기(web/data/의 작성자, D16. 예외 생성물 둘: rain_rate.json = c14, kma_grids.json = c15).
 
 usage: py scripts\\course\\c06_export_web.py [--out web\\data] [--synthetic]
 

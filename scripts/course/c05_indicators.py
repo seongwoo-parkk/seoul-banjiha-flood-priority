@@ -28,7 +28,7 @@ import pandas as pd
 
 from floodrisk.config import raw
 from floodrisk.course import data, features, indicators, scenario
-from floodrisk.course.figures import dong_choropleth
+from floodrisk.course.figures import flq60_png
 from floodrisk.course.settings import CELL_MIN_P4, DONG_MIN_P4, PILOT_GU, RAIN_FIXED, proc, rep
 
 TOL = 1e-9
@@ -148,11 +148,7 @@ val.to_csv(val_path, index=False, encoding="utf-8", float_format="%.4f")
 
 # --- 그림 ---
 gdf = indicators.seoul_dongs().merge(out[["adm_cd2", "flq_seoul60"]], on="adm_cd2", how="left")
-fig_path = dong_choropleth(
-    gdf, "flq_seoul60", rep("fig", "e5_flq60.png"), "입지 민감도(FLQ_서울60): 서울 평균 대비 동 상대 위험",
-    subtitle=("가상 시나리오: 서울 전체 기록 창 안 최대 60분 강우 60mm 균일. 서울 평균 = P4 30필지 이상 동 필지.\n"
-              "2020–24 침수 기록과의 연관이며 절대 확률이 아님. 필지 ≠ 가구."),
-    na_label=f"표시 안 함\n(P4 {DONG_MIN_P4}필지 미만·없음)")
+fig_path = flq60_png(gdf, rep("fig", "e5_flq60.png"))           # 그림 글자는 figures.flq60_png가 정한다(Part 1 잔여 R5)
 log("공개 산출물 작성(reports/course/e5, reports/course/fig)")
 
 # --- 공개 산출물 다시 읽어 확인 ---

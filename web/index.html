@@ -12,10 +12,12 @@
 <header class="top">
   <p class="brand">서울 반지하 침수 점검 우선순위</p>
   <!-- 탭 막대와 하위 내비. main.js가 링크 href를 지금 상태의 해시로 바꾸고, 현재 탭·절 링크에 aria-current(값 page)를 붙이고,
-       현재 탭의 하위 내비만 보인다(아래 hidden은 첫 화면 s3 기준의 초기값). 탭 구성·순서는 state.js TABS와 같다 -->
+       현재 탭의 하위 내비만 보인다(아래 hidden은 첫 화면 s3 기준의 초기값). 탭 구성·순서는 state.js TABS와 같다.
+       셋째 탭 수업 대응은 절이 하나(s11)라 하위 내비가 없다 -->
   <nav id="tabs" aria-label="화면 구분">
     <a href="#s3" data-tab="official">담당자용</a>
     <a href="#s1" data-tab="intro">서비스 소개·검증</a>
+    <a href="#s11" data-tab="course">수업 대응</a>
   </nav>
   <nav class="subnav" data-tab-nav="official" aria-label="담당자용 메뉴">
     <ul>
@@ -32,6 +34,7 @@
       <li><a href="#s5" data-section="s5">⑤ 예측·검증</a></li>
       <li><a href="#s9" data-section="s9">⑥ 강우 시나리오 분석</a></li>
       <li><a href="#s6" data-section="s6">⑦ 한계·시사점</a></li>
+      <li><a href="#s10" data-section="s10">⑧ 참고문헌</a></li>
     </ol>
   </nav>
 </header>
@@ -45,7 +48,8 @@
 
 <main>
   <!-- 절은 모두 숨긴 채로 두고, main.js가 첫 화면을 그릴 때 현재 절만 보인다(자료 오류 때는 오류 띠만 보인다).
-       절 id는 옛 해시를 받도록 그대로 두었다. 담당자용 탭 = s3·s4, 서비스 소개·검증 탭 = s1 s2 s7 s8 s5 s9 s6(수업 서사 순서. 이 파일에서도 소개 절끼리는 이 순서다) -->
+       절 id는 옛 해시를 받도록 그대로 두었다. 담당자용 탭 = s3·s4, 서비스 소개·검증 탭 = s1 s2 s7 s8 s5 s9 s6 s10(수업 서사 순서. 이 파일에서도 소개 절끼리는 이 순서다),
+       수업 대응 탭 = s11(맨 끝) -->
   <section id="s1" aria-labelledby="s1-title" hidden>
     <h1 id="s1-title">① 호우마다 다른 피해 지역</h1>
     <!-- 12-06 발표형 개편: 상자 쌓기(view_evidence.slide와 같은 마크업). 한계 → 서비스 목표 → 핵심 수치 → 구별 지도.
@@ -95,7 +99,7 @@
          1차 자료 수치는 출처 링크와 함께 여기에 적는다(출처 확인 2026-11-30·12-06). 링크 라벨 날짜는 0을 채워 쓰고, 게시일이 아니라 수정일이면 "수정"을 붙인다. 패널 계산 수치 하나는 view_story.js가 story.json에서 채운다 -->
     <div class="slides">
       <article class="slide slide-limit"><header class="slide-head"><h2>한계</h2></header><div class="slide-body">
-        <ul class="limits"><li>서울시 대응 내용 = 공개 보도·설명자료에서 옮김, 자치구별 실제 점검·연락 방식은 미확인</li></ul>
+        <ul class="limits"><li>서울시 대응 내용 = 공개 보도·설명자료 기준(자치구별 실제 점검·연락 방식은 다루지 않음)</li></ul>
       </div></article>
       <article class="slide" data-slide="②-1"><header class="slide-head"><span class="slide-no">②-1</span><h2>비 오기 전</h2></header><div class="slide-body">
         <ul class="s2-list">
@@ -131,11 +135,11 @@
        evidence 표는 절별 묶음(figure.ev-table, 절 id를 단 속성)으로 감싼다. 파일이 없으면 그 자리에 안내 문구가 남는다 -->
   <section id="s7" aria-labelledby="s7-title" hidden>
     <h1 id="s7-title">③ 지표</h1>
-    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+    <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s8" aria-labelledby="s8-title" hidden>
     <h1 id="s8-title">④ 공간분석</h1>
-    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+    <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s3" aria-labelledby="s3-title" hidden>
     <h1 id="s3-title">반지하 침수 사전 점검 순위</h1>
@@ -180,40 +184,55 @@
           <legend id="s3-view-label" class="ctl-title"></legend>
         </fieldset>
         <p id="s3-status" class="card-status" role="status" hidden></p>
-        <div class="map-row">
-          <div class="map-wrap">
-            <div id="map" class="map" role="region" aria-label="100m 구역 점검 순위 지도"></div>
-            <p id="s3-map-tag" class="tag map-tag" hidden></p>
-          </div>
-          <div id="s3-legend" class="legend"></div>
+        <!-- 지도 틀: 지도, 오른쪽 위 시나리오 표지, 범례 카드(넓은 화면은 지도 왼쪽 아래에 뜨고 좁은 화면은 지도 바로 아래. view_scenario.js가 채운다),
+             구역 상세 카드 -->
+        <div class="map-wrap">
+          <div id="map" class="map" role="region" aria-label="100m 구역 점검 순위 지도"></div>
+          <p id="s3-map-tag" class="tag map-tag" hidden></p>
+          <div id="s3-legend" class="legend map-legend"></div>
+          <!-- 구역 상세 카드: 지도 구역이나 아래 구역 목록 항목을 누르면 view_panel.js가 제목·소재지·행·단추 글자를 채우고 연다(행 표지 속성 이름은
+               smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다). 넓은 화면은 누른 구역 옆의 지도 위 카드(브이월드식 팝업),
+               좁은 화면(900px 이하)은 화면 아래 시트. 닫기 단추·Esc로 닫는다. 복사가 막히면 아래 글상자에 구역 문안을 선택 상태로 둔다 -->
+          <aside id="zone-panel" class="zone-panel" aria-labelledby="zone-panel-title" hidden>
+            <div class="zp-head">
+              <h2 id="zone-panel-title" class="zp-title" tabindex="-1"></h2>
+              <button type="button" id="zone-close" class="zp-close"></button>
+            </div>
+            <div class="zp-body">
+              <div id="zone-panel-place" class="zp-place" hidden></div>
+              <p id="zone-panel-notice" class="zp-notice" hidden></p>
+              <dl id="zone-panel-rows" class="zp-rows"></dl>
+              <div class="zp-actions">
+                <button type="button" id="zone-copy"></button>
+              </div>
+              <p id="zone-copy-status" class="copy-status" role="status" aria-live="polite"></p>
+              <textarea id="zone-copy-fallback" class="copy-fallback" rows="8" readonly aria-label="복사할 구역 문안" hidden></textarea>
+            </div>
+            <!-- 좁은 화면 시트 맨 아래 지도 출처 줄: 시트가 지도 아래 끝의 출처란을 가릴 수 있어 view_panel.js가 지도 출처란 내용을 옮겨 둔다(넓은 화면은 숨김) -->
+            <p id="zone-panel-attr" class="zp-attr"></p>
+          </aside>
         </div>
-        <p class="note">반지하 주택은 지하층에 사람이 사는 건물이 있는 필지(땅) 수이며 가구 수가 아닙니다.</p>
-        <p class="note">2010·2011년 침수 위치와의 거리는 순서를 정하는 데만 쓰며, 침수 위험 명단이 아닙니다.</p>
+        <!-- 주의사항 상자: view_dong.js cautionHtml()과 같은 마크업(④ 동 안 구역 지도 아래에도 같은 상자가 붙는다) -->
+        <aside class="caution" aria-label="주의사항">
+          <p class="caution-title">주의사항</p>
+          <ul>
+            <li>반지하 주택 수 = 지하층에 사람이 사는 건물이 있는 필지(땅) 수 · 가구 수 아님</li>
+            <li>2010·2011년 침수흔적 거리 = 순서 계산에만 사용 · 침수 위험 명단 아님</li>
+          </ul>
+        </aside>
       </div>
       <div class="panel">
-        <!-- 오른쪽 칸: 고정 안내 → 구역 상세 패널 → 사용 시점. 고정 안내(우선 대응 가구 등)를 맨 위에 두어 넓은 화면에서 패널을 열어도
-             첫 화면에 남게 한다(최종 검토 Important 2). 지도 위 전체 폭에 두지 않는다(지도가 낮아져 1536×864에서 입력을 연 지도가 첫 화면을 넘는다) -->
+        <!-- 오른쪽 칸: 고정 안내 → 사용 시점. 고정 안내(우선 대응 가구 등)를 맨 위에 두어 첫 화면에 남게 한다(최종 검토 Important 2).
+             지도 위 전체 폭에 두지 않는다(지도가 낮아져 1536×864에서 입력을 연 지도가 첫 화면을 넘는다). 구역 상세는 지도 틀 안의 카드다 -->
         <ul id="s3-fixed" class="fixed-notices" aria-label="고정 안내"></ul>
-        <!-- 구역 상세 패널: 지도 구역이나 아래 구역 목록 항목을 누르면 view_panel.js가 제목·행·단추 글자를 채우고 연다(행 표지 속성 이름은
-             smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다). 넓은 화면은 이 칸의 고정 안내 바로 아래, 좁은 화면(900px 이하)은 화면 아래 시트.
-             닫기 단추·Esc로 닫는다. 복사가 막히면 아래 글상자에 구역 문안을 선택 상태로 둔다 -->
-        <aside id="zone-panel" class="zone-panel" aria-labelledby="zone-panel-title" hidden>
-          <div class="zp-head">
-            <h2 id="zone-panel-title" class="zp-title" tabindex="-1"></h2>
-            <button type="button" id="zone-close" class="zp-close"></button>
-          </div>
-          <p id="zone-panel-notice" class="zp-notice" hidden></p>
-          <dl id="zone-panel-rows" class="zp-rows"></dl>
-          <div class="zp-actions">
-            <button type="button" id="zone-copy"></button>
-          </div>
-          <p id="zone-copy-status" class="copy-status" role="status" aria-live="polite"></p>
-          <textarea id="zone-copy-fallback" class="copy-fallback" rows="8" readonly aria-label="복사할 구역 문안" hidden></textarea>
-        </aside>
         <div class="usage">
           <h2 id="s3-usage-title"></h2>
           <ul id="s3-usage"></ul>
         </div>
+        <!-- 기상청 예보·예보 가정(시연)을 적용했을 때만 보인다(view_scenario.js가 채운다): 권고 단계 상자(제안 점검 범위 단추)와
+             일주일 내의 4–7일 뒤 상자(날짜별 오전·오후 날씨) -->
+        <div id="s3-action" class="action-box" hidden></div>
+        <div id="s3-midterm" class="midterm-box" hidden></div>
       </div>
     </div>
     <!-- 동 주민센터별 점검 대상: view_list.js가 제목·단추 글자·표를 채운다(동마다 표 줄 하나와, 범위 안 구역이 있으면
@@ -259,25 +278,39 @@
   <!-- ⑤⑥⑦: ③④와 같이 처음 들어갈 때 view_evidence.js가 근거 자리를 채운다(⑦은 받는 파일 없이 한계·시사점 목록을 그린다) -->
   <section id="s5" aria-labelledby="s5-title" hidden>
     <h1 id="s5-title">⑤ 예측·검증</h1>
-    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+    <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s9" aria-labelledby="s9-title" hidden>
     <h1 id="s9-title">⑥ 강우 시나리오 분석</h1>
-    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+    <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s6" aria-labelledby="s6-title" hidden>
     <h1 id="s6-title">⑦ 한계·시사점</h1>
-    <div class="ev-body" data-ev-body><p class="placeholder">준비 중입니다.</p></div>
+    <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
+  </section>
+  <!-- ⑧ 참고문헌: main.js가 처음 그릴 때 refs.js가 아래 자리를 APA 7판 목록(묶음별 상자)으로 채운다
+       (목록 항목 표지 속성 이름은 smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다) -->
+  <section id="s10" aria-labelledby="s10-title" hidden>
+    <h1 id="s10-title">⑧ 참고문헌</h1>
+    <div class="ev-body" data-bib-body><p class="placeholder">불러오는 중입니다.</p></div>
+  </section>
+  <!-- 수업 대응 탭: 과제 안내의 요건·제출물·유의사항마다 이 서비스의 대응·위치·상태. main.js가 처음 그릴 때 view_course.js가
+       아래 자리를 채운다(행 표지 속성 이름은 smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다) -->
+  <section id="s11" aria-labelledby="s11-title" hidden>
+    <h1 id="s11-title">수업 대응</h1>
+    <div class="ev-body" data-course-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
 </main>
 
 <footer class="foot">
+  <p>수업 프로젝트 시제품(스마트도시데이터분석 2026-2) · 공공기관 공식 서비스 아님</p>
   <p>지형 값(주변보다 낮은 정도·경사)은 FABDEM V1-2에서 계산했으며 CC BY-NC-SA 4.0을 따릅니다(Hawker et al. 2022).</p>
   <!-- FABDEM 출처는 위 문장에 있다. main.js는 meta.attribution 중 출처 이름이 바닥글에 이미 있는 문구를 덧붙이지 않는다 -->
   <p id="crs">좌표계: 분석 EPSG:5179(UTM-K), 지도 표시 EPSG:3857(웹 메르카토르)</p>
   <ul id="attribution" class="foot-sources" aria-label="자료 출처">
     <li>행정동 경계(vuski/admdongkor ver20220701)</li>
     <li>서울 열린데이터광장</li>
+    <li>기상청 단기·중기예보(공공데이터포털)</li>
     <li>배경지도: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</li>
   </ul>
 </footer>

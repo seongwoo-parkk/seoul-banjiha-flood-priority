@@ -1,7 +1,9 @@
 // 배경지도 설정(basemap.js)과 보안 헤더(_headers) 시험(Review Focus 5, OSM 이용 조건).
 // OSM 표준 타일 주소(하위 도메인 없음), 줌, 출처 표기, 이동 범위, Referer가 실리는 Referrer-Policy, CSP를 본다.
+// 지도 만들기(map.createMap)의 확대·축소 단추 위치(화면 v3 Task 3: 오른쪽 아래, 지도 출처란 위)도 본다(가짜 L).
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { BASEMAP, TILE_HOST, SEOUL_BOUNDS } from '../../web/js/basemap.js';
+import { createMap } from '../../web/js/map.js';
 
 // 계획 Task 18 Step 1의 시험(그대로)
 test('osm standard tile url without subdomains', () => {
@@ -37,4 +39,31 @@ test('_headers carries the exact headers of the plan', () => {
     "Content-Security-Policy: default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
   ]);
   assert.deepEqual(block('/data/*'), ['Cache-Control: public, max-age=300']);
+});
+
+// 화면 v3 Task 3(브이월드식 지도 주변): 기본 확대·축소 단추(왼쪽 위)를 끄고 오른쪽 아래에 단추 묶음을 붙인다.
+// Leaflet은 아래쪽 모서리의 조작 단추를 모서리 칸 맨 앞에 넣으므로 단추 묶음은 지도 출처란(오른쪽 아래, 기본 켬) 위에 쌓인다
+test('createMap: default zoom control off, zoom buttons added at the bottom right, attribution kept', (t) => {
+  const had = Object.hasOwn(globalThis, 'L');
+  const orig = globalThis.L;
+  const calls = [];
+  const fakeMap = { controls: [] };
+  globalThis.L = {
+    map: (el, opts) => { calls.push(['map', el, opts]); return fakeMap; },
+    svg: () => 'svg',
+    control: { zoom: (o) => { calls.push(['zoom', o]); return { addTo(m) { m.controls.push(o); return this; } }; } },
+  };
+  t.after(() => { if (had) globalThis.L = orig; else delete globalThis.L; });
+  assert.equal(createMap('el', { tiles: false }), fakeMap);
+  const [kind, el, opts] = calls[0];
+  assert.equal(kind, 'map');
+  assert.equal(el, 'el');
+  assert.equal(opts.zoomControl, false);
+  assert.notEqual(opts.attributionControl, false); // OSM 출처란은 끄지 않는다
+  assert.deepEqual(calls.slice(1), [['zoom', { position: 'bottomright' }]]);
+  assert.deepEqual(fakeMap.controls, [{ position: 'bottomright' }]);
+  // 줌 단위·이동 범위는 그대로(최종 검토 Important 1, D18)
+  assert.equal(opts.zoomSnap, 0.25);
+  assert.equal(opts.zoomDelta, 0.5);
+  assert.deepEqual(opts.maxBounds, SEOUL_BOUNDS);
 });

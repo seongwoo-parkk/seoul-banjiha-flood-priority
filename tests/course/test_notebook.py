@@ -40,5 +40,33 @@ class TestMergeStreams(unittest.TestCase):
         self.assertEqual([(o['output_type'], o.get('name'), o.get('text')) for o in out],
                          [('stream', 'stdout', 'a\nb\n'), ('display_data', None, None), ('stream', 'stdout', 'c\n'),
                           ('stream', 'stderr', 'e\n'), ('stream', 'stdout', 'f\n')])
+class TestNotebookWording(unittest.TestCase):
+    # Part 1 잔여 R4: 공개 노트북 설명 글에도 화면(tests/web/copy.test.js G4)과 같은 미정·임시 꼴 표현이 없다. 사실은 화면·README 표기로 적는다
+    UNDECIDED = r'미정|임시|미확인|준비 중|미구현|확인 필요|예정|추후|TBD|Part 2'
+    def test_no_undecided_wording_in_notebook_sources(self):
+        import re
+        from floodrisk.config import ROOT
+        srcs = sorted((ROOT / 'notebooks').glob('[0-9][0-9]_*.py'))
+        self.assertEqual([p.name for p in srcs], ['01_data_model_validation.py', '02_indicators_spatial.py'])
+        for p in srcs:
+            with self.subTest(notebook=p.name):
+                self.assertEqual([ln for ln in p.read_text(encoding='utf-8').splitlines() if re.search(self.UNDECIDED, ln)], [])
+    # 최종 수정 G8: 공개 노트북 01·02 머리 설명에 본문 약어와 화면 표기의 대응 한 줄(본문 코드는 그대로 두고 읽는 사람이 대응을 알게)
+    TERMS = '- 용어(본문 코드 = 화면 표기): G1 = AI 모형, L1 = 기준 통계 모형, L0 = 경사 지수, I1 = 경사·흔적 거리 지수, ORACLE = 실제 기록 기준 상한, P4 = 반지하 주택 필지, 100m 칸 = 100m 구역'
+    def test_notebook_heads_map_codes_to_screen_terms(self):
+        import json
+        from floodrisk.config import ROOT
+        for name in ('01_data_model_validation', '02_indicators_spatial'):
+            with self.subTest(notebook=name):
+                src = (ROOT / 'notebooks' / f'{name}.py').read_text(encoding='utf-8')
+                head = src[:src.index('# %%\n', 1)]                 # 첫 마크다운 셀(머리)
+                self.assertIn(f'# {self.TERMS}', head)
+                nb = json.loads((ROOT / 'notebooks' / f'{name}.ipynb').read_text(encoding='utf-8'))
+                self.assertIn(self.TERMS, ''.join(nb['cells'][0]['source']))   # 빌드 도구로 만든 짝 파일도 같다
+    def test_nb02_uses_screen_and_readme_terms(self):
+        from floodrisk.config import ROOT
+        t = (ROOT / 'notebooks' / '02_indicators_spatial.py').read_text(encoding='utf-8')
+        self.assertIn('FABDEM V1-2(Hawker 외, 2022), 2010·2011년 침수흔적도', t)           # 화면 지표 카드 시점과 같은 표기
+        self.assertIn('화면 색 구간과 같은 근거 없이 정한 설정값(`figures.RISK_BINS`)', t)   # README 목록 제목·한계 12와 같은 말
 if __name__ == '__main__':
     unittest.main()

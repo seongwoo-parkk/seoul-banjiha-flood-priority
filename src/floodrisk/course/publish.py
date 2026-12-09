@@ -36,7 +36,8 @@ DENY_PATH: tuple[str, ...] = (
     r'CLAUDE\.md$', r'(^|/)\.claude/', r'^docs/', r'^data/',
     r'^reports/(share|models|audit|proposal|sketch|figures|presentation)/',   # presentation: 쟁점 12
     r'^scripts/(prototype|dong_cov|release)/', r'^scripts/panel/(00|09)_', r'^worker/', r'_local\.', r'(^|/)\.env',
-    r'(^|/)\.dev\.vars$', r'\.(parquet|csv\.gz|zip|tif)$', r'(^|/)(plans?|design)/',
+    # 최종 수정 C(보안 I2·m1): .dev.vars와 변형 이름(.dev.vars.production 등), 로컬 wrangler 기록(요청 주소의 키가 평문으로 남는다)
+    r'(^|/)\.dev\.vars(\.[^/]*)?$', r'(^|/)\.wrangler/', r'\.(parquet|csv\.gz|zip|tif)$', r'(^|/)(plans?|design)/',
 )
 
 OVERLAY = 'public_overlay'
@@ -54,7 +55,11 @@ _PNU = re.compile(r'\bpnu\b', re.IGNORECASE)
 # 쟁점 10: 사용자 홈·프로젝트 드라이브 경로만 잡는다(C:\Program Files\ 아래는 허용). JSON 이스케이프(\\)와 / 구분도 잡는다.
 # 'App[D]ata'는 이 파일이 금지 문자열 검사에 걸리지 않게 쓴 표기다.
 _ABS = tuple(re.compile(p, re.IGNORECASE) for p in (r'[A-Za-z]:[\\/]+Users[\\/]', r'D:[\\/]+SNU', r'[\\/]App[D]ata[\\/]'))
-_KEY = re.compile(r'(?i)(api[_-]?key|secret|token)\s*[:=]\s*[\'"][^\'"]{12,}')
+# service[_-]?key: 공공데이터포털(기상청 예보) 서비스 키 대입 꼴. 키는 Cloudflare 비밀값·로컬 .dev.vars(반출 금지)에만 둔다
+_KEY = re.compile(r'(?i)(api[_-]?key|service[_-]?key|secret|token)\s*[:=]\s*[\'"][^\'"]{12,}')
+# Task 1 수정 1회차: 서비스 키의 따옴표 없는 꼴과 JSON 꼴. 요청 주소 전체(…?serviceKey=<키>&…), .dev.vars 꼴 줄(KMA_SERVICE_KEY=<키>),
+# {"serviceKey": "<키>"}. 값 = 키 글자(영숫자와 %+/=_-) 20자 이상. 템플릿 글자값 식(serviceKey=${…})은 값이 아니라 뺀다
+_SKEY = re.compile(r'(?i)service[_-]?key["\']?\s*[:=]\s*["\']?(?!\$\{)[A-Za-z0-9%+/=_-]{20,}')
 _VKEY = re.compile(r'VWORLD_KEY\s*=\s*[\'"]?[^\s\'"]+')
 _UNIT_DIRS = ('web/', 'reports/course/')
 _UNIT_EXT = ('.json', '.csv', '.geojson')
@@ -244,8 +249,11 @@ def export_public(src: Path, dst: Path, dry_run: bool = False,
     return sorted(plan), sorted(r for r, _ in refused), stale
 
 
-# README 한계 블록(+ 임시값 목록)과 발표용 탭 ⑦이 글자 그대로 쓴다(F9 test_limits_match_web). 바꾸면 두 곳이 함께 바뀐다.
+# README 한계 블록(+ 근거 없이 정한 설정값 목록)과 발표용 탭 ⑦이 글자 그대로 쓴다(F9 test_limits_match_web). 바꾸면 두 곳이 함께 바뀐다.
 # 13번의 34는 reports/course/e3/interaction.json share 0.3424의 round(× 100)이고, apr_year_monotone false라 쉼표 뒤 절을 둔다.
+# 분모는 정적 조건(강우 제외)의 SHAP 상호작용 값 전체다(e3.interaction_share: rain60을 뺀 정적 특성 |Φ_jk| 합. 최종 검토 C2, 12-07).
+# 화면 v3 Task 5(설계 6.7): 내부 약어(L1·G1 등)는 화면 표기(기준 통계 모형·AI 모형)로 쓴다(web/js/labels.js CODE_RE 검사).
+# 곡선 면적은 "포착 곡선 면적"으로 쓴다(Task 5 수정 1회차 판정 R2).
 LIMITS: tuple[str, ...] = (
     "강우 값 = 기록 창 안 최대 60분 강우(시간당 최대 강우)",
     "2022년 기록: 남부 6개 구는 가구 신청 기록, 나머지 구는 서울시 조사 기록 · 2025년 기록: 재난지원금·풍수해보험금 접수 기록",
@@ -256,21 +264,24 @@ LIMITS: tuple[str, ...] = (
     "필지는 가구가 아님 · 반지하 주택 수는 반지하 가구 수가 아님",
     "순위 = 기록과의 연관, 인과를 뜻하지 않음",
     "구 전체 동일 강우: AI 순위가 단순 경사 지수와 구별되지 않거나 낮은 경우 있음(집계 방식에 따라 다름) · 100m 구역 + 실제 강우:"
-    " 구별 평균·은평구 제외 기준에서 앞서지만 기록 가중 합계의 상위 20%와 곡선 면적에서는 단순 지수가 앞섬",
+    " 구별 평균·은평구 제외 기준에서 앞서지만 기록 가중 합계의 상위 20%와 포착 곡선 면적에서는 단순 지수가 앞섬",
     "2025년 검증의 실제 강우 창(8.13 00시–8.14 12시)은 학습 강우 창과 다름",
-    "AI 모형 설정 선택과 기준 모형(L1) 비교에 같은 교차검증 값 사용",
-    "가상 강우 집중, 색 구간, 점검 단계 비율(5·10·20%) 등 일부 값은 근거 없는 임시값(목록은 README)",
-    "정적 조건 사이 상호작용 = AI 해석 귀속의 약 34%, 사용승인 연도의 효과는 한 방향이 아님",
+    "AI 모형 설정 선택과 기준 통계 모형 비교에 같은 교차검증 값 사용",
+    "가상 강우 집중, 색 구간, 점검 단계 비율(5·10·20%) 등 일부 설정값 = 문헌·자료 근거 없이 정한 값(목록은 README)",
+    "정적 조건 사이 상호작용 = 정적 조건(강우 제외) 해석 귀속의 약 34%, 사용승인 연도의 효과는 한 방향이 아님",
     "건축물대장 = 2026년 10월 기준 → 멸실·공가 건물이 섞여 있을 수 있음",
-    "기준 모형(가법 로지스틱, L1)이 구별 평균 기준과 2022년 교차검증에서 AI 모형(G1)보다 많이 찾은 경우 있음",
+    "기준 통계 모형(가법 로지스틱)이 구별 평균 기준과 2022년 교차검증에서 AI 모형보다 많이 찾은 경우 있음",
 )
 
 # README 시사점 블록과 발표용 탭 ⑦이 글자 그대로 쓴다. 3번 괄호 안 항목은 PRIORITY_NOTICE의 세 항목과 같은 표현이다
-# (F0 확인 B3·B7·B11, "주거안전망시스템 현장조사 상위 등급 주택" 포함).
+# (F0 확인 B3·B7·B11, "주거안전망시스템 현장조사 상위 등급 주택" 포함). 2번 끝 괄호 = 화면 v3 Task 8의 MAUP 한정어(노트북 02:
+# 포착률 18/18은 100m 칸이 높지만 무작위 보정 상한 대비로는 11/18, 섞임). 단위 선택 근거 문구는 넣지 않는다(수정 1회차:
+# 기록된 근거는 설계 v4 0장 표 서비스 단위 행의 2022 겹밖 비교). 같은 괄호의 "상위 5%는 이력 순서가 앞섬" = 최종 검토 C5(12-07):
+# e1 summary 100m 기록 가중 합계 cap05 H2024 0.1766 대 G1 0.1705(60mm 균일)·0.1477(실제 강우)
 IMPLICATIONS: tuple[str, ...] = (
-    "구 단위 예보만으로는 구 안 순서 미정 → 지형·건축물·과거 침수흔적 조건의 순위로 구 안 순서 보완",
-    "동 단위(기록 가중 합계): AI 순서가 과거 이력 순서와 비슷하거나 낮음 · 100m 구역 단위(기록 가중 합계): 상위 10·20%와 곡선 면적에서"
-    " 이력 순서보다 많이 찾음 → 100m 구역 순위 산출",
+    "구 단위 예보만으로는 구 안 순서 정보 없음 → 지형·건축물·과거 침수흔적 조건의 순위로 구 안 순서 보완",
+    "동 단위(기록 가중 합계): AI 순서가 과거 이력 순서와 비슷하거나 낮음 · 100m 구역 단위(기록 가중 합계): 상위 10·20%와 포착 곡선 면적에서"
+    " 이력 순서보다 많이 찾음 → 100m 구역 순위 산출(상위 5%는 이력 순서가 앞섬, 상한 대비 단위 비교는 섞임)",
     "이 순위: 기존 관리 대상(재해약자·동행파트너 매칭 가구, 침수방지시설 미설치 가구, 주거안전망시스템 현장조사 상위 등급 주택)을"
     " 대체하지 않음 → 그 밖의 구역 순서를 정하는 참고자료",
 )
@@ -393,7 +404,7 @@ def scan_public(dst: Path, forbidden: list[str]) -> list[str]:
         hay = rel + '\n' + text
         out += [f'forbidden string (item {i}): {rel}' for i, s in needles if s in hay]
         for n, line in enumerate(text.splitlines(), 1):
-            if _KEY.search(line):
+            if _KEY.search(line) or _SKEY.search(line):
                 out.append(f'key-like: {rel}:{n}')
             if _VKEY.search(line):
                 out.append(f'vworld key: {rel}:{n}')

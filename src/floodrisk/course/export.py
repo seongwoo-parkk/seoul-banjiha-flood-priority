@@ -1,4 +1,8 @@
-"""웹 데이터 계약 v1.2 파일 작성(web/data/의 유일한 작성자, D16), 순위 일치 검사, 기록 가림 범위 검사.
+"""웹 데이터 계약 v1.2 파일 작성(web/data/의 작성자, D16), 순위 일치 검사, 기록 가림 범위 검사.
+
+- web/data/에서 이 모듈이 쓰지 않는 생성물은 둘뿐이다(예보 Task 1·6): web/data/rain_rate.json(scripts/course/c14_rain_rate.py,
+  강우 구간별 과거 기록 비율), web/data/kma_grids.json(scripts/course/c15_kma_grids.py, 기상청 예보 격자 중심. c06이 쓴 cells/를 읽는다).
+  write_all은 두 파일을 지우거나 고치지 않는다.
 
 - 계약: 모든 JSON 최상위에 "contract": "1.2"(쟁점 3, F10), UTF-8(BOM 없음), ensure_ascii=False, separators=(',', ':').
   1.2는 칸에 n_p4를 더하고 cell_info/{gu}.json(칸 소재지 라벨·구역 조건, rep('web', 'cell_info.csv'))을 더했다.

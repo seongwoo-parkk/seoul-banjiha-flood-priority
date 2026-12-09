@@ -10,13 +10,17 @@
 //   열면 패널 제목으로 초점을 옮기고, 닫기·Esc로 닫으면 연 요소(지도·목록 항목)로 초점을 돌린다(그 요소가 다시 그려졌으면 같은 표지의 새 요소)
 // - 패널 내용이 바뀌면(다른 구역·강우·점검 범위) 앞선 복사 알림과 대체 글상자를 걷는다(F13 검토 이월)
 // - 패널은 cell_info를 받은 뒤 그린다. 그 그리기 오류는 onError(main.js renderFailed → 오류 띠)로 보낸다(F16)
-// - 자리: 넓은 화면은 오른쪽 패널 칸의 고정 안내 바로 아래(지도·범례·지도 출처란을 가리지 않고, 고정 안내를 첫 화면 밖으로 밀지 않는다),
-//   좁은 화면(900px 이하)은 화면 아래 시트(main.css).
-//   좁은 화면에서 열 때 보던 지도의 아래 끝(지도 출처란)이 시트에 가리면 지도를 시트 위로 올린다(F16)
+// - 제목 아래 소재지 요약 상자: 꼬리표(도로명·법정동) + 이름 줄(화면 v3 §6.1). 줄은 제목 규칙(report.zoneTitle)과 같은 자료에서 온다
+// - 자리(화면 v3 Task 4, 브이월드식 팝업): 넓은 화면은 지도 틀(.map-wrap) 안의 지도 위 카드다. placeCard가 누른 구역 옆에 두고
+//   (양옆에 자리가 없으면 구역 아래·위), 구역 자리는 view_scenario가 주는 anchorOf다. 지도를 옮기거나 확대·축소하면 view_scenario가 reposition을
+//   부른다(이동 중 매 프레임 따라가고, 확대·축소 애니메이션 동안·구역이 지도 밖일 때는 감춘다). 최대 높이는 지도 높이의 70%.
+//   좁은 화면(900px 이하)은 화면 아래 시트(main.css)라 inline 자리를 비운다.
+//   좁은 화면에서 열 때 보던 지도의 아래 끝(지도 출처란)이 시트에 가리면 지도를 시트 위로 올린다(F16). 누른 구역은 화면 안에 남긴다(수정 1회차)
 // 담당자 탭 문구 규칙: 항목은 명사형 개조식, 알림은 합니다체 한 문장. 금지어를 쓰지 않는다(예외 "침수 확률 아님", "구역 평균").
 import { zoneTitle, elevText, zoneReport, FIELD_CHECKS, TRACE_CAVEAT } from './report.js';
 import { percentileInGu, tierLabel } from './tiers.js';
 import { cellRainMm, rainScenarioName } from './scenario.js';
+import { shownMm } from './forecast.js';
 import { BADGES, copyOut, dongIndex, dongRow, throwLater } from './view_list.js';
 
 // ---- 고정 문구(계획 F14) ----
@@ -28,9 +32,19 @@ export const PANEL_BASIS = '강우·지형·건축물 조건과 2010·2011년 �
 export const INFO_FAIL = '구역 조건 자료를 불러오지 못했습니다.';
 export const NO_TIER_NOTICE = '일부 구역의 값을 계산하지 못해 이번 화면에는 점검 단계와 구 내 순위를 표시하지 않습니다.';
 export const PANEL_BUTTONS = Object.freeze({ copy: '구역 문안 복사', close: '닫기' });
+// 소재지 요약 상자의 꼬리표(화면 v3 §6.1, main.css .zp-tag-*: 도로명 = --vw-primary, 법정동 = --vw-gray 불투명 바탕에 흰 11px.
+// 명세의 60% 바탕은 흰 글자 대비가 4.5:1에 못 미쳐 수정 1회차에서 바꿈)
+export const PLACE_TAGS = Object.freeze({ road: '도로명', bjd: '법정동' });
 const BADGE_TAIL = '(동 전체 기준)';
 const NARROW = '(max-width: 900px)'; // main.css 하단 시트 분기점과 같다
 const SHEET_GAP = 4; // 좁은 화면에서 지도 아래 끝과 시트 사이 여백(px)
+const CARD_GAP = 12; // 넓은 화면에서 구역과 카드 사이(px, 구역 가운데에서 잰다. anchorOf가 칸 반 폭 r을 주면 더한다)
+const CARD_EDGE = 8; // 카드와 지도 가장자리 사이(px)
+const CARD_MAX_H = 0.7; // 카드 최대 높이 = 지도 높이의 70%(화면 v3 §6.1)
+const CARD_MIN_H = 120; // 구역 위·아래 대체 배치에서 줄일 수 있는 가장 낮은 카드 높이(px, 제목 줄 40 + 내용 80)
+// 좁은 화면에서 누른 구역(가운데)과 화면 위 끝·시트 위 끝 사이 최소 여백(px). 8px이면 구역 위 끝이 화면 4px에 붙어(400×844 캡처)
+// 주황 테두리와 둘레가 잘려 보여 24px로 둔다
+const ZONE_MARGIN = 24;
 
 // ---- 순수 도우미(node 테스트 대상) ----
 
@@ -43,8 +57,9 @@ const traceText = (d) => (d === 0 ? `2010·2011년 침수흔적도 안 (${TRACE_
  *   gu: string, rain: object}} p
  *   tier가 null이면 순위를 매기지 못한 그리기(F12 가드), info는 그 칸의 cell_info 항목(없으면 null), guValues는 고른 구에서
  *   cell_info 항목이 있는 모든 칸의 elev_m·slope_deg, gu는 구 이름(문안 머리), rain은 상태의 강우 시나리오
- * @returns {{title: string, rows: Array<[string, string | string[]]>, checks: string[], basis: string, report: string | null,
- *   notice: string | null}} report는 tier가 null이면 null(복사 없음), notice는 그때의 안내 한 줄
+ * @returns {{title: string, place: Array<['road' | 'bjd', string]>, rows: Array<[string, string | string[]]>, checks: string[], basis: string,
+ *   report: string | null, notice: string | null}} place는 소재지 요약 상자의 꼬리표 줄(PLACE_TAGS 키, 이름). 도로명 줄은 제목처럼
+ *   법정동이 있을 때만 "{도로명} 일원", 법정동이 없으면 빈 목록. report는 tier가 null이면 null(복사 없음), notice는 그때의 안내 한 줄
  */
 export function panelModel({ cell, tier, info, guValues, dongRow: dong, gu, rain }) {
   const z = info ?? null;
@@ -70,13 +85,68 @@ export function panelModel({ cell, tier, info, guValues, dongRow: dong, gu, rain
   const rows = [[LABELS.dong, `${dong.hdong} 주민센터`]];
   if (tier) rows.push([LABELS.tier, tierLabel(tier.tier)], [LABELS.rank, `${tier.rank} / ${tier.total}`]);
   rows.push([LABELS.cond, cond]);
-  if (Number.isFinite(mm)) rows.push([LABELS.rain, `시간당 ${Math.round(mm)}mm(시나리오)`]);
+  // 최종 수정 D3(Ruling 24): 보이는 값은 ③ 예보 알림과 같은 shownMm(소수 1자리, 단계·강도 구간 경계를 넘어 보이지 않음. 49.6 → 50 아님)
+  if (Number.isFinite(mm)) rows.push([LABELS.rain, `시간당 ${shownMm(mm)}mm(시나리오)`]);
   rows.push([LABELS.home, home], [LABELS.checks, [...FIELD_CHECKS]], [LABELS.basis, PANEL_BASIS]);
   const report = tier
     ? zoneReport({ gu, road, bjd, hdong: dong.hdong, tierLabel: tierLabel(tier.tier), rank: tier.rank, total: tier.total, info: z, elevPct,
       n_p4: cell.n_p4, units, scenario: rainScenarioName(rain) })
     : null;
-  return { title: zoneTitle({ road, bjd, hdong: dong.hdong }), rows, checks: [...FIELD_CHECKS], basis: PANEL_BASIS, report, notice: tier ? null : NO_TIER_NOTICE };
+  const place = bjd ? [...(road ? [['road', `${road} 일원`]] : []), ['bjd', bjd]] : [];
+  return {
+    title: zoneTitle({ road, bjd, hdong: dong.hdong }), place, rows, checks: [...FIELD_CHECKS], basis: PANEL_BASIS, report,
+    notice: tier ? null : NO_TIER_NOTICE,
+  };
+}
+
+/**
+ * 지도 위 구역 상세 카드의 자리(지도 요소 안쪽 px, 화면 v3 Task 4). 구역 오른쪽에 gap을 두고 놓고, 지도 오른쪽 끝(여백 8px)을 넘치면
+ * 구역 왼쪽에 둔다. 세로는 구역 높이에 카드 가운데를 맞춘 뒤 [8, box.h − card.h − 8]로 맞춘다. 카드가 지도보다 크면(card.h > box.h − 16)
+ * top 8이다(넘친 내용은 카드 안에서 스크롤). 가로도 같은 방식으로 지도 안에 맞춘다(구역이 지도 밖으로 옮겨졌을 때도 카드는 지도 안).
+ * 양옆 어디에도 들어가지 않으면(좁은 지도, 수정 1회차 Important 2: 창 폭 901–약 1090px에서 카드가 구역을 덮었다) 구역 아래·위 중
+ * 넓은 쪽(같으면 아래)에 구역 가로 가운데로 두고, 카드가 그 자리보다 높으면 그 높이(최소 CARD_MIN_H)로 줄이라고 h를 함께 돌려준다.
+ * pt가 null이면(구역 자리를 모름) 오른쪽 위.
+ * 장애물(obstacles: 오른쪽 위 시나리오 표지·가상 강우 집중 중심 표지, 최종 검토 B6)에 걸치면 다른 자리를 이 순서로 찾는다: 걸친 장애물의
+ * 아래·위로 비키기 → 구역 오른쪽·왼쪽(세로 가운데) → 걸친 장애물의 왼쪽·오른쪽. 지도 안이고 장애물·구역(반 폭 gap − CARD_GAP)과 겹치지 않는
+ * 첫 자리를 쓰고, 없으면 원래 자리다(카드를 숨기지 않는다).
+ * @param {{x: number, y: number} | null} pt 구역의 지도 안 화면 좌표
+ * @param {{w: number, h: number}} card 카드 크기
+ * @param {{w: number, h: number}} box 지도 크기
+ * @param {number} [gap] 구역과 카드 사이(px)
+ * @param {Array<{x: number, y: number, w: number, h: number}>} [obstacles] 가리지 않을 사각형(지도 안 px)
+ * @returns {{left: number, top: number, h?: number}} h는 위·아래 배치에서 카드를 줄일 높이(줄이지 않으면 없음)
+ */
+export function placeCard(pt, card, box, gap = CARD_GAP, obstacles = []) {
+  const base = basePlace(pt, card, box, gap);
+  const obs = (Array.isArray(obstacles) ? obstacles : []).filter((o) => [o?.x, o?.y, o?.w, o?.h].every(Number.isFinite) && o.w > 0 && o.h > 0);
+  const hOf = (q) => q.h ?? card.h;
+  const hit = (q) => obs.some((o) => q.left < o.x + o.w && o.x < q.left + card.w && q.top < o.y + o.h && o.y < q.top + hOf(q));
+  if (!hit(base)) return base;
+  const r = Math.max(0, gap - CARD_GAP);
+  const coversZone = (q) => pt !== null && q.left < pt.x + r && pt.x - r < q.left + card.w && q.top < pt.y + r && pt.y - r < q.top + hOf(q);
+  const inside = (q) => q.left >= CARD_EDGE && q.top >= CARD_EDGE && q.left + card.w <= box.w - CARD_EDGE && q.top + hOf(q) <= box.h - CARD_EDGE;
+  const fitTop = (top) => Math.max(CARD_EDGE, Math.min(top, box.h - card.h - CARD_EDGE));
+  const tries = [
+    ...obs.flatMap((o) => [{ ...base, top: o.y + o.h + CARD_EDGE }, { ...base, top: o.y - CARD_EDGE - hOf(base) }]),
+    ...(pt ? [pt.x + gap, pt.x - gap - card.w].map((left) => ({ left, top: fitTop(pt.y - card.h / 2) })) : []),
+    ...obs.flatMap((o) => [{ ...base, left: o.x - CARD_EDGE - card.w }, { ...base, left: o.x + o.w + CARD_EDGE }]),
+  ];
+  return tries.find((q) => inside(q) && !hit(q) && !coversZone(q)) ?? base;
+}
+
+// placeCard의 장애물 없는 자리(구역 옆 → 아래·위 대체 배치)
+function basePlace(pt, card, box, gap) {
+  const fit = (v, size, room) => Math.max(CARD_EDGE, Math.min(v, room - size - CARD_EDGE));
+  if (!pt) return { left: fit(box.w, card.w, box.w), top: CARD_EDGE };
+  const beside = (left) => ({ left: fit(left, card.w, box.w), top: fit(pt.y - card.h / 2, card.h, box.h) });
+  if (pt.x + gap + card.w <= box.w - CARD_EDGE) return beside(pt.x + gap);
+  if (pt.x - gap - card.w >= CARD_EDGE) return beside(pt.x - gap - card.w);
+  const below = box.h - CARD_EDGE - (pt.y + gap);
+  const above = pt.y - gap - CARD_EDGE;
+  const h = Math.min(card.h, Math.max(below, above, CARD_MIN_H));
+  const top = below >= above ? pt.y + gap : pt.y - gap - h;
+  const p = { left: fit(pt.x - card.w / 2, card.w, box.w), top: fit(top, h, box.h) };
+  return h < card.h ? { ...p, h } : p;
 }
 
 // ---- 화면 ----
@@ -107,40 +177,60 @@ function rowEl([label, value]) {
   return el('div', { class: 'zp-row', 'data-panel-row': label }, el('dt', { text: label }), dd);
 }
 
+// 소재지 줄: 꼬리표 + 이름. 이름 앞 빈칸은 화면에서는 꼬리표 간격(main.css gap)에 묻히고 읽기 글자에서 꼬리표와 이름을 띄운다
+const placeEl = ([key, name]) => el('p', { class: 'zp-adr' }, el('span', { class: `zp-tag zp-tag-${key}`, text: PLACE_TAGS[key] }), ` ${name}`);
+
 /**
  * @param {HTMLElement} root 절 #s3
  * @param {object} ctx data.loadCore의 Ctx(dongs·geo·loadCellInfo)
  * @param {(patch: object) => void} setState
  * @param {(e: Error) => void} [onError] cell_info를 받은 뒤 그리다 난 오류(받기 실패가 아니라 그리기 결함). 기본 view_list.throwLater
+ * @param {(cellId: string) => ({x: number, y: number, r?: number} | null)} [anchorOf] 구역의 지도 안 화면 좌표(칸 가운데)와 칸 반 폭 r(px).
+ *   null이면 카드는 지도 오른쪽 위
+ * @param {(dx: number, dy: number) => void} [panMap] 지도를 (dx, dy)px 옮긴다(지도 내용은 거꾸로 움직인다). 지도 밖 구역을 열 때·좁은 화면에서
+ *   누른 구역이 시트에 가릴 때 구역을 보이게 한다. 기본은 옮기지 않음
+ * @param {() => Array<{x: number, y: number, w: number, h: number}>} [obstaclesOf] 카드가 가리지 않을 지도 위 사각형(지도 안 px, 둘 때마다 묻는다:
+ *   가상 강우 집중 중심 표지, 최종 검토 B6). 오른쪽 위 시나리오 표지(#s3-map-tag)는 이 모듈이 잰다. 기본 없음
  * @returns {{render: (args: {gu: string, guName: string, cells: object[], tiers: Map | null, cell: string | null, rain: object,
- *   budget: number}) => void, clear: () => void}}
+ *   budget: number}) => void, clear: () => void, reposition: (opts?: {follow?: boolean, zooming?: boolean}) => void}}
+ *   reposition()은 지도 이동·확대·축소가 끝난 뒤(다시 잰다), reposition({follow: true})는 이동 중 매 프레임(재지 않는다),
+ *   reposition({zooming: true})는 확대·축소 애니메이션이 시작될 때(끝날 때까지 감춘다) 부른다
  */
-export function initPanel(root, ctx, setState, onError = throwLater) {
+export function initPanel(root, ctx, setState, onError = throwLater, anchorOf = () => null, panMap = () => {}, obstaclesOf = () => []) {
   const $ = (sel) => root.querySelector(sel);
   const panel = $('#zone-panel');
   const title = $('#zone-panel-title');
+  const placeBox = $('#zone-panel-place');
   const notice = $('#zone-panel-notice');
   const rowsBox = $('#zone-panel-rows');
   const copyBtn = $('#zone-copy');
   const closeBtn = $('#zone-close');
   const status = $('#zone-copy-status');
   const fallback = $('#zone-copy-fallback');
+  const attrLine = $('#zone-panel-attr');
   const dongs = dongIndex(ctx);
   const valuesOf = new WeakMap(); // cell_info 맵 → 구 값(guValues). 구별 캐시 맵이라 같은 구는 한 번만 센다
   let token = 0; // 늦게 도착한 cell_info로 앞선 구역을 그리지 않는다
   let shown = null; // 지금 보이는 구역 {id, sig, report}
   let trigger = null; // 패널을 연 요소 {el, key}(닫을 때 초점을 돌린다)
+  let size = null; // 넓은 화면 카드 자리 계산에 쓰는 잰 값(measure). 이동 중(follow)에는 다시 재지 않는다
 
   // ---- 고정 문구·단추(한 번) ----
   copyBtn.textContent = PANEL_BUTTONS.copy;
   closeBtn.textContent = PANEL_BUTTONS.close;
-  copyBtn.addEventListener('click', () => { if (shown?.report) copyOut(shown.report, status, fallback); });
+  // 복사 알림 줄·대체 글상자가 나타나 카드가 높아지면(최대 높이보다 낮은 카드) 지도 안에 다시 맞춘다
+  copyBtn.addEventListener('click', () => { if (shown?.report) copyOut(shown.report, status, fallback).then(() => place()); });
   closeBtn.addEventListener('click', close);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented || panel.hidden || root.hidden) return;
     e.preventDefault();
     close();
   });
+  // 마지막 입력이 키보드였는가(최종 검토 B6): 열 때 제목에 초점을 옮기는데, 마우스로 연 카드의 제목에 초점 테두리가 그려지면 입력 칸처럼 보인다.
+  // 키보드로 열었을 때만 제목에 zp-kbd를 달고 main.css가 그때만 :focus-visible 테두리를 그린다
+  let viaKeyboard = false;
+  document.addEventListener('keydown', () => { viaKeyboard = true; }, true);
+  document.addEventListener('pointerdown', () => { viaKeyboard = false; }, true);
 
   // 숨긴다(초점은 옮기지 않는다). 구가 바뀌어 닫힐 때 앞선 여는 요소를 다음 열기에 물려주지 않는다
   function hide() {
@@ -148,6 +238,8 @@ export function initPanel(root, ctx, setState, onError = throwLater) {
     shown = null;
     trigger = null;
     panel.hidden = true;
+    panel.classList.remove('zp-away', 'zp-zooming');
+    size = null;
     root.classList.remove('zone-open');
     status.textContent = '';
     fallback.hidden = true;
@@ -180,6 +272,8 @@ export function initPanel(root, ctx, setState, onError = throwLater) {
     const opening = shown?.id !== cell.id;
     if (sig !== shown?.sig) {
       title.textContent = model.title;
+      placeBox.replaceChildren(...model.place.map(placeEl));
+      placeBox.hidden = model.place.length === 0;
       notice.textContent = model.notice ?? '';
       notice.hidden = model.notice === null;
       rowsBox.replaceChildren(...model.rows.map(rowEl));
@@ -191,25 +285,123 @@ export function initPanel(root, ctx, setState, onError = throwLater) {
     shown = { id: cell.id, sig, report: model.report };
     panel.hidden = false;
     root.classList.add('zone-open');
+    // 내용이 바뀌면 높이도 바뀌므로 그릴 때마다 다시 둔다. 초점을 옮기기 전에 두어 초점 이동의 화면 맞춤이 카드의 실제 자리를 본다
+    place({ open: opening });
     if (opening) {
       const a = document.activeElement;
       if (a && a !== document.body && !panel.contains(a)) trigger = { el: a, key: a.dataset?.focusKey ?? null };
+      title.classList.toggle('zp-kbd', viaKeyboard);
       title.focus();
       keepMapAboveSheet();
     }
   }
 
+  const narrow = () => globalThis.matchMedia?.(NARROW).matches;
+
+  // 카드 자리 계산에 쓰는 값을 잰다: 지도 상자(지도 요소 안쪽, 테두리 안. Leaflet 화면 좌표도 그 안쪽 왼쪽 위가 원점), 최대 높이(지도 높이의 70%)를
+  // 준 뒤의 카드 크기, 지도 출처란 크기, 지도 틀(.map-wrap, 카드의 기준) 안에서 지도 안쪽 왼쪽 위의 자리(offset + 테두리. 지도 위에 배경지도 안내 줄이
+  // 끼면 그만큼). 지도가 숨어 크기가 0이면(다른 절) null(다시 보일 때 지도 'resize' → 맞춤 → moveend)
+  function measure() {
+    const map = $('#map');
+    const box = { w: map?.clientWidth, h: map?.clientHeight };
+    if (!(box.w > 0 && box.h > 0)) return null;
+    const maxH = Math.floor(box.h * CARD_MAX_H);
+    panel.style.maxHeight = `${maxH}px`;
+    const attr = map.querySelector?.('.leaflet-control-attribution');
+    const x0 = (map.offsetLeft ?? 0) + (map.clientLeft ?? 0);
+    const y0 = (map.offsetTop ?? 0) + (map.clientTop ?? 0);
+    // 오른쪽 위 시나리오 표지(지도 틀 안 자리 → 지도 안쪽 좌표). 보일 때만 장애물(최종 검토 B6)
+    const tag = $('#s3-map-tag');
+    const tagRect = tag && !tag.hidden && tag.offsetWidth > 0
+      ? { x: tag.offsetLeft - x0, y: tag.offsetTop - y0, w: tag.offsetWidth, h: tag.offsetHeight } : null;
+    return {
+      box, maxH, card: { w: panel.offsetWidth, h: panel.offsetHeight },
+      attr: attr?.offsetHeight > 0 ? { w: attr.offsetWidth, h: attr.offsetHeight } : null,
+      x0, y0, obstacles: tagRect ? [tagRect] : [],
+    };
+  }
+
+  const offMap = (pt, box) => pt !== null && (pt.x < 0 || pt.y < 0 || pt.x > box.w || pt.y > box.h);
+
+  // 넓은 화면: 지도 위 카드를 누른 구역 옆에 둔다(placeCard). 좁은 화면(아래 시트)에서는 inline 자리·높이를 비워 main.css 시트 규칙을 따른다.
+  // - follow(지도 이동 중 매 프레임, 수정 1회차 Important 4): 앞서 잰 값(size)으로 자리만 바꾼다(레이아웃을 읽지 않는다)
+  // - 구역이 지도 밖으로 나가면 카드를 감춘다(zp-away: 투명·클릭 통과. 열린 상태·초점은 그대로). 돌아오면 다시 보인다.
+  //   여는 순간(open)에 구역이 지도 밖이면(목록에서 연 구역을 지도에서 옮겨 둔 경우) 지도를 옮겨 구역을 가운데로 가져온다. 옮기지 못하면 가장자리에 둔다
+  // - zooming(확대·축소 애니메이션 시작): 끝날 때까지 감춘다(zp-zooming). 그동안 Leaflet 좌표는 이미 끝 값이라 자리를 맞출 수 없다
+  // - 지도 출처란(오른쪽 아래 OSM 표기)은 가리지 않는다: 카드가 출처란 폭에 걸치면 아래 한계를 출처란 높이만큼 올려 다시 둔다.
+  //   확대·축소 단추는 가려도 된다(카드가 위, 닫으면 다시 보인다)
+  function place({ open = false, follow = false, zooming = false } = {}) {
+    if (panel.hidden || !shown) return;
+    const s = panel.style;
+    if (narrow()) {
+      s.left = '';
+      s.top = '';
+      s.maxHeight = '';
+      panel.classList.remove('zp-away', 'zp-zooming');
+      size = null;
+      if (!follow) copyAttribution();
+      return;
+    }
+    if (zooming) {
+      panel.classList.add('zp-zooming');
+      return;
+    }
+    panel.classList.remove('zp-zooming');
+    if (!follow || !size) size = measure();
+    if (!size) return;
+    const { box, card, attr, maxH, x0, y0 } = size;
+    let pt = anchorOf(shown.id);
+    if (open && offMap(pt, box)) {
+      panMap(pt.x - box.w / 2, pt.y - box.h / 2);
+      pt = anchorOf(shown.id);
+    }
+    const away = !open && offMap(pt, box);
+    panel.classList.toggle('zp-away', away);
+    if (away) return;
+    const gap = CARD_GAP + (pt?.r ?? 0);
+    // 장애물 = 시나리오 표지(잰 값) + 강우 중심 표지(지도와 함께 움직여 둘 때마다 묻는다)
+    const obstacles = [...size.obstacles, ...(obstaclesOf() ?? [])];
+    let p = placeCard(pt, card, box, gap, obstacles);
+    if (attr && p.left + card.w > box.w - attr.w) p = placeCard(pt, card, { w: box.w, h: box.h - attr.h }, gap, obstacles);
+    s.maxHeight = `${Math.floor(p.h ?? maxH)}px`;
+    s.left = `${Math.round(x0 + p.left)}px`;
+    s.top = `${Math.round(y0 + p.top)}px`;
+  }
+  // 좁은 화면 시트 맨 아래 지도 출처 줄(#zone-panel-attr, 수정 2회차): 지도 위쪽 구역을 누르면 구역을 보이게 덜 올리므로 지도 아래 끝의 OSM 출처란이
+  // 시트 아래에 남는다. 출처란을 화면에서 없애지 않는다는 OSM 표기 조건을 지키려고 시트가 열려 있는 동안 시트 맨 아래(스크롤하지 않는 줄)에 같은 표기를 둔다.
+  // 내용은 Leaflet 출처란(basemap.js 표기 + Leaflet 링크)을 그대로 옮긴다(표기가 어긋나지 않게. 이 코드가 정한 고정 표기라 HTML로 옮겨도 된다).
+  // 그릴 때·reposition()마다 바뀐 경우에만 옮기고, 이동 중(follow)에는 옮기지 않는다
+  function copyAttribution() {
+    const src = $('#map')?.querySelector?.('.leaflet-control-attribution');
+    if (src && attrLine && attrLine.innerHTML !== src.innerHTML) attrLine.innerHTML = src.innerHTML;
+  }
+
+  // 창 폭이 시트 분기점을 넘나들면 카드 ↔ 시트로 바꾼다(지도 크기 변화의 moveend보다 먼저 올 수 있다)
+  globalThis.matchMedia?.(NARROW)?.addEventListener?.('change', () => place());
+
   // 좁은 화면(하단 시트)에서 패널을 열 때 보던 지도의 아래 끝(지도 출처란)이 시트에 가리면 지도 아래 끝을 시트 바로 위로 올린다
   // (F16 390×844 캡처: 해시로 연 첫 화면에서 시트가 지도 전부를 가렸다. 출처란을 화면 밖으로 밀지 않는다는 OSM 표기 조건도 지킨다).
-  // 지도가 화면 밖이거나(아래 목록에서 연 경우) 아래 끝이 이미 시트 위에 있으면 움직이지 않는다
+  // 단 누른 구역이 화면 위 끝에서 ZONE_MARGIN보다 위로 나가지 않을 만큼만 올린다(수정 1회차 Important 3: 지도 60vh + 시트 60vh > 화면이라
+  // 지도 위쪽 구역을 누르면 구역이 화면 밖으로 밀려났다). 그래도 구역이 시트에 가리거나 화면 위로 나가 있으면 지도를 옮겨 구역을
+  // 시트 위 띠의 가운데로 둔다. 지도가 화면 밖이면(아래 목록에서 연 경우) 움직이지 않는다.
+  // 시트 위 끝은 화면 높이 − 시트 높이로 잰다(시트는 화면 아래에 붙어 있다. 열 때 0.3초 올라오는 동안 getBoundingClientRect는 아직 아래쪽이다)
   function keepMapAboveSheet() {
-    if (!globalThis.matchMedia?.(NARROW).matches) return;
-    const map = root.querySelector('#map');
+    if (!narrow()) return;
+    const map = $('#map');
     if (typeof map?.getBoundingClientRect !== 'function') return;
     const r = map.getBoundingClientRect();
-    if (r.bottom <= 0 || r.top >= globalThis.innerHeight) return;
-    const hidden = r.bottom - panel.getBoundingClientRect().top;
-    if (hidden > 0) globalThis.scrollBy(0, hidden + SHEET_GAP);
+    const vh = globalThis.innerHeight;
+    if (r.bottom <= 0 || r.top >= vh) return;
+    const sheetTop = vh - panel.offsetHeight;
+    let scroll = r.bottom > sheetTop ? r.bottom - sheetTop + SHEET_GAP : 0;
+    const pt = anchorOf(shown.id);
+    if (pt) {
+      const y = r.top + (map.clientTop ?? 0) + pt.y; // 누른 구역의 화면 y
+      scroll = Math.min(scroll, Math.max(0, y - ZONE_MARGIN));
+      const after = y - scroll;
+      if (after < ZONE_MARGIN || after > sheetTop - ZONE_MARGIN) panMap(0, after - sheetTop / 2);
+    }
+    if (scroll > 0) globalThis.scrollBy(0, scroll);
   }
 
   /** 지도·목록을 그린 뒤 부른다. 구역이 없거나 지금 구의 공개 구역이 아니면 조용히 닫는다. */
@@ -232,5 +424,14 @@ export function initPanel(root, ctx, setState, onError = throwLater) {
     hide();
   }
 
-  return { render, clear };
+  /**
+   * 열린 카드를 구역 옆에 다시 둔다(닫혀 있으면 아무것도 하지 않는다). view_scenario가 지도 이벤트마다 부른다:
+   * moveend·zoomend → reposition()(다시 잰다), move·zoom → reposition({follow: true})(매 프레임, 재지 않는다),
+   * zoomanim → reposition({zooming: true})(애니메이션이 끝날 때까지 감춘다)
+   */
+  function reposition({ follow = false, zooming = false } = {}) {
+    place({ follow, zooming });
+  }
+
+  return { render, clear, reposition };
 }

@@ -1,6 +1,12 @@
-# 비밀 값
+# 비밀 값(.dev.vars 변형 이름 포함)
 .dev.vars
+.dev.vars*
 .env
+.env*
+
+# 로컬 wrangler 기록(요청 주소에 예보 키가 평문으로 남는다)·Node 설치물
+.wrangler/
+node_modules/
 
 # 원자료(루트의 data/만. web/data/·reports/course/data/는 공개 대상이다)
 /data/

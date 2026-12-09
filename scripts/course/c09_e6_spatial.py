@@ -23,7 +23,7 @@ import pandas as pd
 
 from floodrisk.config import raw
 from floodrisk.course import data, e6, features, indicators, scenario
-from floodrisk.course.figures import LISA_COLORS, RESID_COLORS, class_choropleth, maup_png
+from floodrisk.course.figures import LISA_COLORS, RESID_COLORS, lisa_png, maup_png, resid_png
 from floodrisk.course.settings import DONG_MIN_P4, FORECAST_GU, LISA_PERM, SEED, proc, rep
 
 N_DONG_9GU = 143                                               # 예보 9개 구 P4 동 수(c04 EXPECT_9GU forecast9_n_dong)
@@ -31,9 +31,7 @@ FIG_MAX_BYTES = 400 * 1024                                     # 데이터 계�
 FORBIDDEN_TEXT = ("unit_id", "pnu")
 RAW_COLS = {"r", "kE", "k_g", "o", "e", "rec2025", "n_p4", "expected"}
 RESID_COLS, LISA_COLS = ["adm_cd2", "class"], ["adm_cd2", "lisa"]
-RESID_LABELS = {"under": "과소 예측(r > 2)\n기록이 예측보다 많음", "normal": "보통",
-                "over": "과대 예측(r < -2)\n기록이 예측보다 적음"}   # 맑은 고딕에 U+2212가 없어 그림에는 ASCII 빼기를 쓴다
-LISA_LABELS = {"HH": "높음-높음", "HL": "높음-낮음", "LH": "낮음-높음", "LL": "낮음-낮음", "ns": "유의하지 않음"}
+# 그림 글자(제목·부제·범례 RESID_LABELS·LISA_LABELS)는 figures.resid_png·lisa_png가 정한다(Part 1 잔여 R5)
 
 t0 = time.time()
 asserted: dict[str, bool] = {}
@@ -122,20 +120,10 @@ g9 = dongs[dongs["sgg"].isin(sgg9)].copy()
 context = dongs[["sgg", "geometry"]].dissolve(by="sgg")
 g9["cls"] = g9["adm_cd2"].map(rc.set_index("adm_cd2")["class"])
 g9["lisa"] = g9["adm_cd2"].map(li.set_index("adm_cd2")["lisa"])
-na = f"표시 안 함\n(P4 {DONG_MIN_P4}필지 미만·\n보정 예측 1건 미만·없음)"
-moran_txt = f"전역 Moran's I {moran['I']:.3f}(순열 {LISA_PERM}회 p {moran['p']:.3f}, 대상 동 {moran['n']}개, 이웃 없는 동 {moran['islands']}개 제외)"
 figs = [
     maup_png(maup, rep("fig", "e6_maup.png")),
-    class_choropleth(
-        g9, "cls", rep("fig", "e6_resid.png"), "2025 잔차 등급: 예보 9개 구 행정동", colors=RESID_COLORS, labels=RESID_LABELS,
-        subtitle=(f"2025.8.13 사건 창 강우를 넣은 {service}의 동별 예측 합을 구마다 2025 기록 합에 맞춘 뒤 표준화한 잔차의 등급(원값 비공개).\n"
-                  f"{moran_txt}. 기록과의 연관이며 인과가 아님. 회색 가는 선: 9개 구 밖."),
-        na_label=na, context=context),
-    class_choropleth(
-        g9, "lisa", rep("fig", "e6_lisa.png"), "2025 잔차 LISA 군집: 예보 9개 구 행정동", colors=LISA_COLORS, labels=LISA_LABELS,
-        subtitle=(f"행 표준화 queen 인접, 순열 {LISA_PERM}회, 유의 수준 0.05.\n"
-                  f"{moran_txt}. 회색 가는 선: 9개 구 밖."),
-        na_label=f"표시 안 함\n(P4 {DONG_MIN_P4}필지 미만·\n보정 예측 1건 미만·\n이웃 없음·없음)", context=context),
+    resid_png(g9, rep("fig", "e6_resid.png"), model=service, moran=moran, context=context),
+    lisa_png(g9, rep("fig", "e6_lisa.png"), moran=moran, context=context),
 ]
 log("공개 산출물·그림 작성")
 

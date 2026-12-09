@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   fmtShare, toContractRecord, factText, factSentences, countGuDongs, recordLegendRows, inRing, labelPoint, projectGu,
-  guMapValues, forecastGuNames, objParticle, FACT_TEMPLATES, STORY_WAVES,
+  guMapValues, forecastGuNames, objParticle, FACT_TEMPLATES, STORY_WAVES, initStory, STORY_MISSING,
 } from '../../web/js/view_story.js';
+import { fakeDom, fakeElement } from './fake_dom.js';
 import { isSlideLine } from '../../web/js/view_evidence.js';
 import { recordClass, recordColor, RECORD_COLORS, RECORD_BREAKS, NO_DATA_COLOR } from '../../web/js/colors.js';
 
@@ -221,4 +222,65 @@ test('screen 1 forecast note: the 언론 보도 label comes before the gu list, 
   assert.ok(html.includes('<p class="note">2025년 침수예보 9개 구(언론 보도): <span id="s1-forecast-gu"></span> '
     + '<a class="src" href="https://www.dailian.co.kr/news/view/1535470" target="_blank" rel="noopener noreferrer">[데일리안 2025.08.13]</a></p>'));
   assert.doesNotMatch(html, /s1-forecast-gu"><\/span>\(언론 보도\)/);
+});
+
+// 최종 검토 A3(12-07): story.json·records.json은 받지 못해도(data.loadCore → null) 화면 전체를 막지 않는다. 그 자료를 쓰는 자리만
+// 제 안내(STORY_MISSING, 합니다체 한 문장)를 보인다: story 없음 → ①-2 사실 목록 자리와 ② 패널 계산 수치(–), records 없음 → ①-3 지도 두 장 자리
+function storyDom(t) {
+  const dom = fakeDom(t);
+  globalThis.document.createElementNS = (_ns, tag) => fakeElement(tag);
+  const part = () => {
+    const els = new Map();
+    const e = fakeElement('section');
+    e.querySelector = (sel) => {
+      if (!els.has(sel)) els.set(sel, fakeElement(sel.startsWith('figure') ? 'figure' : 'div'));
+      return els.get(sel);
+    };
+    return { e, els };
+  };
+  const s1 = part();
+  const s2 = part();
+  const root = { querySelector: (sel) => ({ '#s1': s1.e, '#s2': s2.e })[sel] ?? null };
+  // 그림 안의 figcaption 자리(지도를 그릴 때 aria-labelledby 대상)
+  for (const w of STORY_WAVES) {
+    const fig = s1.e.querySelector(`figure[data-wave="${w}"]`);
+    const cap = fakeElement('figcaption');
+    fig.querySelector = (sel) => (sel === 'figcaption' ? cap : null);
+  }
+  return { root, s1: s1.els, s2: s2.els, dom };
+}
+const storyCtx = (over) => ({
+  story: readData('story.json'), records: readData('records.json'), gu: readData('gu.geojson'), meta: readData('meta.json'),
+  dongs: new Map(readData('dong_table.json').dongs.map((d) => [d.adm_cd2, d])), ...over,
+});
+
+test('initStory without story.json shows its own message in the fact list and a dash for the screen 2 figure; maps still draw', (t) => {
+  const { root, s1, s2 } = storyDom(t);
+  initStory(root, storyCtx({ story: null }));
+  const facts = s1.get('#s1-facts');
+  assert.equal(facts.children.length, 1);
+  assert.equal(facts.children[0].className, 'placeholder');
+  assert.equal(facts.children[0].textContent, STORY_MISSING.facts);
+  assert.equal(s2.get('[data-fact="history_list_capture_2025"]').textContent, '–');
+  for (const w of STORY_WAVES) assert.ok(s1.get(`figure[data-wave="${w}"]`).children.some((c) => c.tagName === 'SVG'), w);
+  assert.ok(s1.get('#s1-legend').children.length > 0);
+});
+
+test('initStory without records.json shows its own message in each map figure and no legend; the fact lines still draw', (t) => {
+  const { root, s1, s2 } = storyDom(t);
+  initStory(root, storyCtx({ records: null }));
+  assert.equal(s1.get('#s1-facts').children.length, 4);
+  for (const w of STORY_WAVES) {
+    const kids = s1.get(`figure[data-wave="${w}"]`).children;
+    assert.deepEqual(kids.map((c) => [c.tagName, c.className, c.textContent]), [['P', 'placeholder', STORY_MISSING.maps]], w);
+  }
+  assert.equal(s1.get('#s1-legend').children.length, 0);
+  assert.equal(s2.get('[data-fact="history_list_capture_2025"]').textContent, '5.9%');
+  // 둘 다 없어도 던지지 않는다. 안내는 합니다체 한 문장
+  const both = storyDom(t);
+  initStory(both.root, storyCtx({ story: null, records: null }));
+  for (const m of Object.values(STORY_MISSING)) assert.match(m, /^[^.]+니다\.$/, m);
+  // 자료가 있는데 계약과 다르면(구 행 없음) 전처럼 던진다(오류를 안내로 숨기지 않는다)
+  const bad = storyDom(t);
+  assert.throws(() => initStory(bad.root, storyCtx({ records: { gu: {} } })), /records\.json gu에/);
 });

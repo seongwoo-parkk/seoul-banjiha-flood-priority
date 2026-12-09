@@ -162,7 +162,7 @@ test('district plan text: budget label, in-scope totals and dongs, scenario line
   assert.ok(text.includes(' ○ 점검 범위: 점검 순위 우선까지 5개 구역(반지하 주택 15곳, 필지 기준)'));
   assert.ok(text.includes(' ○ 동별 대상: 갈현1동 3개 구역, 불광1동 2개 구역\n')); // 범위 안 구역이 없는 동(C)은 뺀다
   const withRain = planText({ guName: '은평구', budgetLabel: '우선까지', scenario: '과거 호우 재현 2025.8.13', model: m });
-  assert.equal(withRain.split('\n')[1], ' ※ 강우 시나리오 적용(과거 호우 재현 2025.8.13), 실제 예보 아님');
+  assert.equal(withRain.split('\n')[1], ' ※ 강우 시나리오 적용(과거 호우 재현 2025.8.13)');
 });
 
 // 받은 뒤 그리기의 오류(F14 검토 이월 → F16): cell_info를 받은 뒤 다시 그리다 던지면 onError(main.js renderFailed = 오류 띠)로 간다.

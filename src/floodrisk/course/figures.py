@@ -10,6 +10,11 @@
   빨강, 반대쪽은 파랑, 보통·유의하지 않음은 중립 회색이다(RESID_COLORS, LISA_COLORS).
 - MAUP 막대그림(maup_png)은 범주 색 1번 파랑(동)·2번 주황(100m 칸)이다(검증기: 인접 쌍 CVD ΔE 26.6, 정상 시각 35.2,
   주황은 흰 바탕 대비 2.88:1이라 막대 끝 값 표시와 evidence 표로 보완한다). ORACLE 상한은 같은 색 옅은 막대다.
+
+그림 안 글자(Part 1 잔여 R5, 12-07 사용자 결정 "그림 글자 다시 그리기"): 팀 안 코드(G1·ORACLE·P4·FLQ_서울60·100m 칸 …) 대신 화면 표기
+(web/js/labels.js TERM_LABELS)를 쓰고, 표준 기법 이름(MAUP·LISA·SHAP·Moran's I)은 쉬운 우리말 이름 뒤 괄호로 쓴다. 자료 값(모형 코드 G1,
+단위 '100m 칸')은 그대로 받고 그릴 때만 MODEL_NAMES·UNIT_NAMES로 바꾼다. 지도 그림 3장의 제목·부제·범례 글자도 이 모듈이 정한다
+(flq60_png·resid_png·lisa_png: c05·c09와 scripts/course/c16_figures.py가 같은 글자로 그린다). 색·구성·자료 값은 바꾸지 않았다.
 """
 from __future__ import annotations
 
@@ -25,6 +30,8 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
+from floodrisk.course.settings import DONG_MIN_P4, LISA_PERM
+
 RISK_BINS: tuple[float, ...] = (0.5, 0.8, 1.25, 2.0, 3.0)          # 임시값(상대 위험 색 구간)
 RISK_COLORS: tuple[str, ...] = ("#1b64be", "#84b9f3", "#efefef", "#ee9b94", "#af3535", "#721c1d")
 RISK_LABELS: tuple[str, ...] = ("< 0.5", "0.5–0.8", "0.8–1.25", "1.25–2", "2–3", "≥ 3")
@@ -36,13 +43,22 @@ _DPI = 150
 # 등급 지도 색(발산 색 단계 재사용): 키 → 색. 범례 순서는 이 사전 순서다
 RESID_COLORS: dict[str, str] = {"under": "#af3535", "normal": "#efefef", "over": "#1b64be"}
 LISA_COLORS: dict[str, str] = {"HH": "#af3535", "HL": "#ee9b94", "LH": "#84b9f3", "LL": "#1b64be", "ns": "#efefef"}
-_UNIT_COLORS: dict[str, str] = {"동": "#257de0", "100m 칸": "#f47230"}   # 범주 색 1·2번(MAUP)
+_UNIT_COLORS: dict[str, str] = {"동": "#257de0", "100m 칸": "#f47230"}   # 범주 색 1·2번(MAUP). 키 = maup.csv unit 값
 _GHOST_ALPHA = 0.22                                                   # ORACLE 상한 막대(같은 색 옅은 칠)
-# SHAP 주효과 그림의 특성 이름(화면 표기). rain60은 고정 표기 "기록 창 안 최대 60분 강우"
+# 그림에 쓰는 화면 표기(web/js/labels.js TERM_LABELS·TITLE_LABELS와 같은 말)
+MODEL_NAMES: dict[str, str] = {"G1": "AI 모형", "L1": "기준 통계 모형(로지스틱)"}
+UNIT_NAMES: dict[str, str] = {"동": "동", "100m 칸": "100m 구역"}
+ORACLE_NAME = "실제 기록 기준 상한"
+# SHAP 주효과 그림의 특성 이름(화면 표기). rain60은 고정 표기 "기록 창 안 최대 60분 강우", 흔적 거리는 화면과 같은 이름(최종 검토 C11)
 EFFECT_LABELS: dict[str, str] = {
     "rain60": "기록 창 안 최대 60분 강우(mm)", "rel_elev": "상대고도(m)", "slope_c": "경사(°)",
-    "apr_year": "사용승인 연도", "grnd": "지상 층수", "lunits": "건물 세대수(로그 눈금)", "ld1011": "2010·2011 침수흔적 거리(m)",
+    "apr_year": "사용승인 연도", "grnd": "지상 층수", "lunits": "건물 세대수(로그 눈금)", "ld1011": "2010·2011년 침수흔적 거리(m)",
 }
+SHAP_AXIS = "점수 기여도(로그 오즈)"
+# 잔차 등급·LISA 범례(c09에서 옮김). 맑은 고딕에 U+2212가 없어 그림에는 ASCII 빼기를 쓴다
+RESID_LABELS: dict[str, str] = {"under": "과소 예측(r > 2)\n기록이 예측보다 많음", "normal": "보통",
+                                "over": "과대 예측(r < -2)\n기록이 예측보다 적음"}
+LISA_LABELS: dict[str, str] = {"HH": "높음-높음", "HL": "높음-낮음", "LH": "낮음-높음", "LL": "낮음-낮음", "ns": "유의하지 않음"}
 
 
 def use_korean_font() -> str:
@@ -136,7 +152,7 @@ def main_effects_png(curves: dict, out: Path) -> Path:
     if "rain60" in curves:
         ax = fig.add_subplot(outer[0, 0])
         _effect_panel(ax, "rain60", curves["rain60"])
-        ax.set_ylabel("SHAP(로그 오즈)", fontsize=8, color=_INK2)
+        ax.set_ylabel(SHAP_AXIS, fontsize=8, color=_INK2)
         ax.text(0.97, 0.04, "정확한 주효과\n(강우와 정적 조건 사이 상호작용 없음)", transform=ax.transAxes, fontsize=7.5,
                 color=_INK2, ha="right", va="bottom", linespacing=1.4)        # 곡선이 왼쪽 아래 → 오른쪽 위라 오른쪽 아래가 빈다
     ref = None
@@ -146,14 +162,15 @@ def main_effects_png(curves: dict, out: Path) -> Path:
             ref = ax
         _effect_panel(ax, k, curves[k])
         if i % 3 == 0:
-            ax.set_ylabel("SHAP(로그 오즈)", fontsize=8, color=_INK2)
+            ax.set_ylabel(SHAP_AXIS, fontsize=8, color=_INK2)
         else:
             ax.tick_params(labelleft=False)
-    fig.text(0.065, 1 - 0.16 / h, "G1 SHAP 주효과: 특성 값 구간별 평균(선)과 10–90백분위(띠)", fontsize=12, color=_INK,
-             ha="left", va="top")
+    fig.text(0.065, 1 - 0.16 / h, f"{MODEL_NAMES['G1']} 점수 기여도(SHAP) 주효과: 특성 값 구간별 평균(선)과 10–90백분위(띠)", fontsize=12,
+             color=_INK, ha="left", va="top")
+    # 화면 글의 "칸"은 구·호우 칸만 뜻한다(최종 검토 C12). 작은 그림 칸은 "그림"(⑤-7 그림 색 줄과 같은 말)
     fig.text(0.065, 1 - 0.46 / h, "강우 곡선만 정확한 주효과 · 정적 조건 곡선에는 정적 조건 사이 상호작용 몫이 섞임 · "
-             "2020–24 침수 기록과의 연관(인과·절대 확률 아님)\n세로축: 왼쪽 강우 칸과 오른쪽 정적 조건 칸의 눈금이 다름"
-             "(정적 조건 칸끼리는 같음)", fontsize=7.5, color=_INK2, ha="left", va="top", linespacing=1.5)
+             "2020–24 침수 기록과의 연관(인과·절대 확률 아님)\n세로축: 왼쪽 강우 그림과 오른쪽 정적 조건 그림의 눈금이 다름"
+             "(정적 조건 그림끼리는 같음)", fontsize=7.5, color=_INK2, ha="left", va="top", linespacing=1.5)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=_DPI, facecolor=_SURFACE)
     return out
@@ -231,7 +248,7 @@ def maup_png(maup: pd.DataFrame, out: Path) -> Path:
             ax.text(float(r["cap10"]) + 0.008, y, f"{float(r['cap10']) * 100:.1f}%", va="center", ha="left",
                     fontsize=8, color=_INK, zorder=4)                 # 막대 끝 값(옅은 상한 막대 위에 놓여도 읽힌다)
             ticks.append(y)
-            tick_labels.append(u)
+            tick_labels.append(UNIT_NAMES[u])
             y += step
         y += gap
     ax.set_ylim(y - gap + 0.2, -0.2)
@@ -249,17 +266,52 @@ def maup_png(maup: pd.DataFrame, out: Path) -> Path:
     ax.spines["left"].set_color(_AXIS)
     ax.tick_params(axis="y", colors=_INK2, labelsize=8.5, length=0, pad=4)
     ax.tick_params(axis="x", colors=_INK2, labelsize=8, length=0)
-    model = "·".join(dict.fromkeys(maup["model"].astype(str)))
-    handles = [Patch(facecolor=_UNIT_COLORS[u], edgecolor="none", label=f"{model} {u}") for u in units]
-    handles.append(Patch(facecolor=_INK2, alpha=_GHOST_ALPHA, edgecolor="none", label="ORACLE 상한(같은 색 옅은 막대)"))
+    model = "·".join(dict.fromkeys(MODEL_NAMES.get(m, m) for m in maup["model"].astype(str)))
+    handles = [Patch(facecolor=_UNIT_COLORS[u], edgecolor="none", label=f"{model} {UNIT_NAMES[u]}") for u in units]
+    handles.append(Patch(facecolor=_INK2, alpha=_GHOST_ALPHA, edgecolor="none", label=f"{ORACLE_NAME}(같은 색 옅은 막대)"))
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.15, 0.835), ncol=3, frameon=False, fontsize=8.5,
                labelcolor=_INK2, handlelength=1.6, handleheight=1.0, columnspacing=1.6)
-    fig.text(0.03, 0.965, f"MAUP: 같은 {model} 순위의 상위 10% 포착률, 동 대 100m 칸", fontsize=12.5, color=_INK,
+    fig.text(0.03, 0.965, f"공간 단위 문제(MAUP): 같은 {model} 순위의 상위 10% 포착률, 동 대 100m 구역", fontsize=12.5, color=_INK,
              ha="left", va="top")
     scopes = " · ".join(f"{w}: {s}" for w, s in dict.fromkeys(zip(maup["wave"], maup["scope"])))
-    fig.text(0.03, 0.915, "구 안 순위대로 P4 필지 10%를 점검할 때 찾는 기록 비율. 옅은 막대는 관측 기록으로 매긴 완벽한 순위(ORACLE)의 상한.\n"
-             f"{scopes}. 집계 방식이 달라 사건끼리는 비교하지 않음. 기록과의 연관(인과 아님).",
+    fig.text(0.03, 0.915, "구 안 순위대로 반지하 주택 필지 10%를 점검할 때 찾는 기록 비율. 옅은 막대는 관측 기록으로 매긴 완벽한 순위의 상한"
+             f"({ORACLE_NAME}).\n{scopes}. 집계 방식이 달라 사건끼리는 비교하지 않음. 기록과의 연관(인과 아님).",
              fontsize=7.8, color=_INK2, ha="left", va="top", linespacing=1.5)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=_DPI, facecolor=_SURFACE)
     return out
+
+
+# --- 지도 그림 3장(글자를 여기서 정한다: c05·c09·c16이 같은 글자로 그린다) ---
+
+def flq60_png(gdf: gpd.GeoDataFrame, out: Path) -> Path:
+    """③-5 입지 민감도 단계 구분도(e5_flq60.png). gdf: 서울 행정동 경계 + flq_seoul60(공개 동만 값)."""
+    return dong_choropleth(
+        gdf, "flq_seoul60", out, "입지 민감도(서울 60mm 기준): 서울 평균 대비 동 상대 위험",
+        subtitle=("가상 시나리오: 서울 전체 기록 창 안 최대 60분 강우 60mm 균일. 서울 평균 = 반지하 주택 30곳 이상 동 필지.\n"
+                  "2020–24 침수 기록과의 연관이며 절대 확률이 아님. 필지 ≠ 가구."),
+        na_label=f"표시 안 함\n(반지하 주택 {DONG_MIN_P4}곳 미만·없음)")
+
+
+def moran_text(moran: dict) -> str:
+    """잔차 전역 Moran's I 한 줄(moran.json resid: I, p, n, islands)."""
+    return (f"전역 공간 자기상관(Moran's I) {moran['I']:.3f}(순열 {LISA_PERM}회 p {moran['p']:.3f}, 대상 동 {moran['n']}개, "
+            f"이웃 없는 동 {moran['islands']}개 제외)")
+
+
+def resid_png(gdf: gpd.GeoDataFrame, out: Path, *, model: str, moran: dict, context: gpd.GeoDataFrame) -> Path:
+    """④-3 2025 잔차 등급 지도(e6_resid.png). gdf: 예보 9개 구 행정동 + cls(RESID_COLORS 키), model: 서비스 모형 코드."""
+    return class_choropleth(
+        gdf, "cls", out, "2025 잔차 등급: 예보 9개 구 행정동", colors=RESID_COLORS, labels=RESID_LABELS,
+        subtitle=(f"2025.8.13 사건 창 강우를 넣은 {MODEL_NAMES.get(model, model)}의 동별 예측 합을 구마다 2025 기록 합에 맞춘 뒤"
+                  f" 표준화한 잔차(r)의 등급(원값 비공개).\n{moran_text(moran)}.\n"   # 풀어 쓴 이름이 길어 둘째 줄이 그림 밖으로 나가 셋째 줄로
+                  "기록과의 연관이며 인과가 아님. 회색 가는 선: 9개 구 밖."),
+        na_label=f"표시 안 함\n(반지하 주택 {DONG_MIN_P4}곳 미만·\n보정 예측 1건 미만·없음)", context=context)
+
+
+def lisa_png(gdf: gpd.GeoDataFrame, out: Path, *, moran: dict, context: gpd.GeoDataFrame) -> Path:
+    """④-4 2025 잔차 국지 공간 군집 지도(e6_lisa.png). gdf: 예보 9개 구 행정동 + lisa(LISA_COLORS 키)."""
+    return class_choropleth(
+        gdf, "lisa", out, "2025 잔차 국지 공간 군집(LISA): 예보 9개 구 행정동", colors=LISA_COLORS, labels=LISA_LABELS,
+        subtitle=f"행 표준화 queen 인접, 순열 {LISA_PERM}회, 유의 수준 0.05.\n{moran_text(moran)}. 회색 가는 선: 9개 구 밖.",
+        na_label=f"표시 안 함\n(반지하 주택 {DONG_MIN_P4}곳 미만·\n보정 예측 1건 미만·\n이웃 없음·없음)", context=context)

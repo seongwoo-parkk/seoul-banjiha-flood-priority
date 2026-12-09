@@ -1,7 +1,7 @@
 import os, re, subprocess, sys, tempfile, unittest, warnings
 from pathlib import Path
 import pandas as pd
-from floodrisk.course.publish import export_public, fill_blocks, git_exe, load_forbidden, md_table, scan_public
+from floodrisk.course.publish import denied as path_denied, export_public, fill_blocks, git_exe, load_forbidden, md_table, scan_public
 try:
     import _winapi
 except ImportError:
@@ -72,6 +72,29 @@ class TestExport(unittest.TestCase):
         copied, denied, _ = export_public(src, make_tree({}), info=info)
         self.assertEqual(copied, ['scripts/panel/01_gis_link.py', 'web/index.html'])   # 추적하지 않아도 무시 대상이 아니면 반출
         self.assertEqual(info['ignored'], ['web/Thumbs.db', 'web/sub/.ipynb_checkpoints/a.json'])
+    @unittest.skipUnless(git_exe(), 'needs git')
+    def test_functions_lib_exported_dev_vars_refused(self):    # 예보 Task 1: 서버 코드(functions/_lib/ 포함)는 반출, .dev.vars는 허용 폴더 안이라도 거부
+        src = make_repo({'functions/_lib/grids.js': 'export const GRIDS = []', 'functions/api/forecast.js': 'export {}',
+                         'functions/.dev.vars': 'k', 'web/.dev.vars': 'k', '.dev.vars': 'k'})
+        copied, denied, _ = export_public(src, make_tree({}))
+        self.assertEqual(copied, ['functions/_lib/grids.js', 'functions/api/forecast.js'])
+        self.assertEqual(denied, ['functions/.dev.vars', 'web/.dev.vars'])
+    def test_dev_vars_denied_at_any_depth(self):
+        for p in ('.dev.vars', 'functions/.dev.vars', 'web/sub/.DEV.VARS'): self.assertTrue(path_denied(p), p)
+        for p in ('functions/_lib/grids.js', 'web/data/kma_grids.json', 'functions/dev.vars.js'): self.assertFalse(path_denied(p), p)
+    def test_dev_vars_variants_and_wrangler_state_denied(self):   # 최종 수정 C(보안 I2·m1): 변형 이름·로컬 wrangler 기록(요청 주소에 키 평문)
+        for p in ('.dev.vars.production', 'functions/.dev.vars.bak', 'web/.Dev.Vars.local', '.wrangler/state/v3/observability/a.sqlite',
+                  'web/.wrangler/tmp/bundle.js', '.wrangler/x'):
+            self.assertTrue(path_denied(p), p)
+        for p in ('functions/dev.vars.js', 'web/data/wrangler.json', 'scripts/course/wrangler_note.py', 'web/.dev.varsity/x.js'):
+            self.assertFalse(path_denied(p), p)
+    def test_gitignore_lists_dev_vars(self):                   # 공개 저장소에서는 public_overlay/.gitignore가 루트 .gitignore로 놓인다. 키 파일 자체는 열지 않는다
+        overlay = ROOT / 'public_overlay' / '.gitignore'
+        for f in [ROOT / '.gitignore'] + ([overlay] if overlay.exists() else []):
+            lines = [s.strip() for s in f.read_text(encoding='utf-8').splitlines()]
+            self.assertIn('.dev.vars', lines, f.name)
+            for x in ('.dev.vars*', '.env*', '.wrangler/', 'node_modules/'):   # 최종 수정 C: 변형 이름, 로컬 wrangler 기록(키 평문), Node 설치물
+                self.assertIn(x, lines, f'{f.name}: {x}')
     def test_source_without_git_folder_fails_closed(self):
         src, dst = make_tree(FILES), make_tree({})     # .git 없음: git 무시 파일을 거를 수 없다
         for dry in (False, True):
@@ -118,6 +141,37 @@ class TestScan(unittest.TestCase):
         self.miss({'requirements.txt': '# 묶음\n\nnumpy==2.4.6\n  # 들여쓴 주석\n'}, 'unpinned')
     def test_key_like(self):
         self.hit({'web/js/a.js': 'const api' + '_key = "' + 'a' * 16 + '"'}, 'key-like')
+    def test_service_key_like(self):                            # 예보 Task 1: 공공데이터포털 서비스 키 대입 꼴(이 파일이 걸리지 않게 실행 중에 만든다)
+        val = 'abcdefghijklmnop'
+        for line in ('KMA_SERVICE' + "_KEY='" + val + "'", 'const service' + 'Key = "' + val + '"', 'service' + '-key: "' + val + '"'):
+            with self.subTest(line=line[:12]): self.hit({'functions/api/forecast.js': line}, 'key-like')
+        self.miss({'functions/api/forecast.js': 'const key = env.KMA_SERVICE_KEY; u.searchParams.set("serviceKey", key)'}, 'key-like')
+    def test_service_key_unquoted_url_and_json(self):           # Task 1 수정 1회차: 요청 주소 전체·.dev.vars 꼴(따옴표 없음)·JSON 꼴도 잡는다
+        sk = 'service' + 'Key'                                    # 이 파일이 걸리지 않게 실행 중에 잇는다. 아래 값은 실제 키가 아니다
+        enc = 'Ab9' + '%2B' * 3 + 'xYz0' * 5 + '%3D%3D'           # 공공데이터포털 '인코딩 키' 모양(%xx)
+        dec = 'Ab9+' + 'xYz0/' * 5 + '=='                         # '디코딩 키' 모양
+        fake = 'TESTKEY_' + '1234567890abcdef'                    # 서버 시험(kma_server.test.js)의 가짜 키
+        hits = ('https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?' + sk + '=' + enc + '&numOfRows=1000',
+                'KMA_SERVICE' + '_KEY=' + dec,
+                '{"' + sk + '": "' + dec + '"}',
+                '{"' + sk + '":"' + enc + '"}',
+                sk + '=' + fake + '&pageNo=1')                    # 가짜 키라도 요청 주소에 실리면 새는 꼴이다
+        for line in hits:
+            with self.subTest(hit=line[-20:]): self.hit({'functions/api/forecast.js': line}, 'key-like')
+        misses = ('const q = `' + sk + '=${keyParam(key)}&pageNo=${page}`',   # 서버 코드(템플릿 글자값): 값이 아니라 식
+                  sk + '=${key}',
+                  'env: { KMA_SERVICE' + '_KEY: KEY }',                       # 서버 시험 꼴: 가짜 키는 변수로만 넘긴다
+                  "const KEY = '" + fake + "';",
+                  "assert.equal(c.q.get('" + sk + "'), KEY)",
+                  'KMA_SERVICE' + '_KEY=',
+                  'f"' + sk + '={key}&pageNo=1"')
+        for line in misses:
+            with self.subTest(miss=line[:20]): self.miss({'functions/api/forecast.js': line}, 'key-like')
+    def test_forecast_server_code_and_tests_are_not_key_like(self):   # Task 1 수정 1회차: 실제 서버 코드·서버 시험(가짜 키)은 걸리지 않는다
+        rels = ('functions/_lib/kma.js', 'functions/api/forecast.js', 'functions/api/midterm.js', 'tests/web/kma_server.test.js')
+        files = {r: (ROOT / r).read_text(encoding='utf-8') for r in rels}
+        self.assertTrue(any('service' + 'Key=' in t for t in files.values()))   # 서비스 키 인자 이름이 든 파일을 실제로 본다
+        self.miss(files, 'key-like')
     def test_notebook_source_is_not_an_output(self):
         self.miss({'notebooks/a.ipynb': '{"cells":[{"source":"unit_id","outputs":[]}]}'}, 'unit_id')
     def test_19_digit_is_a_standalone_number(self):     # sha256(D10 model_meta.json)·소수 자릿수는 PNU 모양이 아니다
@@ -168,6 +222,92 @@ class TestReadme(unittest.TestCase):
         for items in (LIMITS, IMPLICATIONS):                  # 순서도 같다(⑦ 번호 = README 번호)
             at = [js.index(s) for s in items]
             self.assertEqual(at, sorted(at))
+    def test_limits_carry_no_internal_codes(self):           # 화면 v3 Task 5(설계 6.7): 약어(G1·L1·P4 …)는 화면 표기로 푼다
+        from floodrisk.course.publish import LIMITS, IMPLICATIONS
+        src = (ROOT / 'web' / 'js' / 'labels.js').read_text(encoding='utf-8')
+        m = re.search(r'export const CODE_RE = /(.+)/;', src)   # 웹 labels.CODE_RE와 같은 식(한 곳에서만 고친다)
+        self.assertIsNotNone(m)
+        code = re.compile(m.group(1))
+        self.assertTrue(code.search('기준 모형(L1)') and code.search('FLQ_서울60과') and not code.search('EPSG:5179'))
+        for s in LIMITS + IMPLICATIONS:
+            self.assertIsNone(code.search(s), s)
+            self.assertNotRegex(s, r'(?<!포착 )곡선 면적')       # 수정 1회차 판정 R2: 곡선 면적 → 포착 곡선 면적
+class TestPublicReadme(unittest.TestCase):
+    """예보 Task 7: 공개 README(이 저장소 public_overlay/README.md, 공개 저장소에서는 뿌리 README.md)의 예보 설명.
+
+    서비스 구조(Pages Functions 두 경로)·데이터 출처(기상청 단기·중기예보, 공공누리 제1유형)·실행 방법(wrangler pages dev, .dev.vars)·
+    환경변수 이름, 근거 없이 정한 설정값 목록의 제안 점검 범위 10·20%와 단계 경계 30·50mm의 근거, run_all.ps1 순서(c14 → c06 → c15).
+    README 자체가 공개 반출 검사(키 모양·절대 경로)에 걸리지 않는다.
+    """
+    @classmethod
+    def setUpClass(cls):
+        p = ROOT / 'public_overlay' / 'README.md'
+        cls.text = (p if p.exists() else ROOT / 'README.md').read_text(encoding='utf-8')
+    def block(self, bid):
+        m = re.search(rf'<!-- BEGIN:{bid} -->(.*?)<!-- END:{bid} -->', self.text, re.S)
+        self.assertIsNotNone(m, bid)
+        return m.group(1)
+    def test_service_block_describes_the_two_function_routes_and_the_key(self):
+        s = self.block('service')
+        for x in ('`functions/`', 'Pages Functions', '/api/forecast', '/api/midterm', 'functions/api/forecast.js', 'functions/api/midterm.js',
+                  'functions/_lib/kma.js', 'KMA_SERVICE_KEY', 'KMA_MID_SERVICE_KEY', '32개', '순위 계산', 'web/data/rain_rate.json',
+                  'web/data/kma_grids.json', 'scripts/course/c15_kma_grids.py', 'scripts/course/c14_rain_rate.py'):
+            self.assertIn(x, s)
+        self.assertNotIn('서버 코드 없음', s)
+        self.assertNotIn('Workers 백엔드는 쓰지 않는다', s)
+        self.assertIn('`functions/`', self.block('urls'))
+    def test_service_block_states_the_level_rule_of_the_covering_grids(self):   # 최종 수정 A(Ruling 22): 단계 = 구를 덮는 격자 원 예보값
+        s = self.block('service')
+        self.assertIn('구를 덮는 예보 격자', s)
+        self.assertNotIn('구 안 구역 최대', s)
+        self.assertIn('구 안 순위', s)
+    def test_final_fix_wording(self):                          # 최종 수정 G3(wrangler 4.x 설치·실행)·G5(과거 호우 재현)·G6(시간당)·G7(4–7일 뒤)
+        run = self.block('run')
+        self.assertIn('wrangler 4.x', run)
+        self.assertIn('`npx wrangler@4 pages dev web --port 8788`', run)
+        service = self.block('service')
+        self.assertNotIn('실황 프리셋', service)
+        self.assertIn('과거 호우 재현(2022.8.8, 2025.8.13)', service)
+        self.assertIn('예보 가정(시연) 시간당 40·60mm', self.block('indicators'))
+        self.assertNotIn('예보 가정(시연) 40·60mm', self.text)
+        lic = (ROOT / 'public_overlay' / 'DATA_LICENSE.md').read_text(encoding='utf-8')
+        for name, t in (('README', self.text), ('DATA_LICENSE', lic)):
+            self.assertNotIn('4–7일째', t, name)
+        self.assertIn('4–7일 뒤 강수확률·날씨', self.block('sources'))
+        self.assertIn('4–7일 뒤 강수확률·날씨', lic)
+    def test_sources_list_the_kma_forecasts_with_their_license(self):
+        s = self.block('sources')
+        rows = [ln for ln in s.splitlines() if ln.startswith('| ') and 'data.go.kr/data/150' in ln and '기상청' in ln]
+        self.assertEqual(len(rows), 2, rows)
+        self.assertIn('https://www.data.go.kr/data/15084084/openapi.do', rows[0])
+        self.assertIn('https://www.data.go.kr/data/15059468/openapi.do', rows[1])
+        for r in rows:
+            self.assertIn('공공누리 제1유형(출처표시)', r)
+        self.assertIn('기상청 단기예보', s)
+    def test_run_block_explains_local_dev_vars_and_the_deployed_secret(self):
+        s = self.block('run')
+        for x in ('wrangler pages dev web', '`.dev.vars`', 'KMA_SERVICE_KEY=<키>', 'KMA_MID_SERVICE_KEY', 'Variables and Secrets', 'git'):
+            self.assertIn(x, s)
+        # 최종 수정 C(보안 I2): 로컬 wrangler 기록에 키가 평문으로 남으므로 커밋하지 않고, 기록은 저장소 밖에 둔다
+        self.assertIn('`.wrangler/`·`.dev.vars`는 커밋하지 않습니다(키가 평문으로 남음)', s)
+        self.assertIn('--persist-to <저장소 밖 폴더>', s)
+    def test_settings_list_has_the_forecast_ranges_and_the_threshold_basis(self):
+        s = self.block('limits')
+        lst = s[s.index('### 근거 없이 정한 설정값 목록'):]
+        self.assertRegex(lst, r'- 예보 권고 단계의 제안 점검 범위 — [^\n]*10%[^\n]*20%')
+        self.assertIn('30.0~50.0mm', lst)
+        self.assertIn('50.0mm 이상', lst)
+        self.assertNotRegex(self.text, r'임시값')
+    def test_run_steps_follow_run_all(self):
+        run_all = (ROOT / 'scripts' / 'course' / 'run_all.ps1').read_text(encoding='utf-8-sig')
+        order = [m.group(1) for m in re.finditer(r'scripts\\course\\(c\d\d)_\w+\.py', run_all)]
+        self.assertLess(order.index('c14'), order.index('c06'))
+        self.assertEqual(order[-1], 'c15')                      # c15는 c06이 쓴 칸 파일(web/data/cells)을 읽는다
+        steps = self.block('run_steps')
+        self.assertLess(steps.index('c06_export_web.py'), steps.index('c15_kma_grids.py'))
+        self.assertIn(f'실행 순서({len(order)}단계)', steps)
+    def test_readme_passes_the_public_scan(self):
+        self.assertEqual(scan_public(make_tree({'README.md': self.text}), []), [])
 class TestCli(unittest.TestCase):
     def test_missing_or_empty_forbidden_list_exits_1_before_copying(self):
         tmp = make_tree({'empty.txt': '# 주석만\n\n'})

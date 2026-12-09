@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { cellIdx } from '../../web/js/scenario.js';
 import { rankCells, assignTiers, tierCountsByDong, inScope } from '../../web/js/tiers.js';
 import { parseHash } from '../../web/js/state.js';
-import { NO_RANK_NOTICE } from '../../web/js/view_scenario.js';
+import { NO_RANK_NOTICE, resolveRain, tierModel, scenarioTag, inspectionNotices } from '../../web/js/view_scenario.js';
+import { ForecastError } from '../../web/js/forecast.js';
 import { zoneItemText } from '../../web/js/view_list.js';
 import * as dongModule from '../../web/js/view_dong.js';
 import {
@@ -184,6 +185,82 @@ test('recordRows: the contract value "가림" shows as "비공개"; masked value
     assert.doesNotMatch(r.text, /^[1-4]건$/);
     assert.doesNotMatch(r.text, /가림/); // 계약 값은 화면에 그대로 나오지 않는다
   }
+});
+
+// 최종 검토 A3(12-07): records.json을 받지 못하면(data.loadCore → null) 기록 줄 대신 null을 돌려주고, 카드는 과거 침수 기록 칸에
+// 안내 한 문장(CARD_TEXT.noRecords, 합니다체)만 보인다(빈 표나 '비공개' 다섯 칸으로 보이지 않게). 나머지 카드 내용은 그대로다
+test('recordRows and dongCardModel give null records when records.json is missing; the card text says so', () => {
+  for (const r of [null, undefined]) assert.equal(recordRows(r, A), null);
+  const m = dongCardModel({ ...DATA, records: null }, A, NONE, 10);
+  assert.equal(m.records, null);
+  assert.deepEqual(m.tierCounts, dongCardModel(DATA, A, NONE, 10).tierCounts);
+  assert.equal(CARD_TEXT.noRecords, '과거 침수 기록 자료를 불러오지 못했습니다.');
+  // 있는 자료는 전과 같다(기록이 없는 동은 비공개 쪽)
+  assert.equal(recordRows(RECORDS, C).length, 5);
+  // 카드는 records가 null일 때 안내 줄을 그린다(주석을 뺀 소스)
+  const src = readFileSync(new URL('../../web/js/view_dong.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.match(src, /m\.records === null[\s\S]{0,200}CARD_TEXT\.noRecords/);
+});
+
+// 최종 검토 A4(12-07): 구역 파일 받기 실패 때 앞선 동의 범례 카드를 남기지 않는다(주석을 뺀 소스: catch 안에서 범례를 숨긴다)
+test('a failed cell load hides the legend card of the previous dong', () => {
+  const src = readFileSync(new URL('../../web/js/view_dong.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const katch = src.slice(src.indexOf('} catch (e) {', src.indexOf('async function paint')));
+  assert.match(katch.slice(0, katch.indexOf('return;')), /legend\.hidden = true/);
+});
+
+// 예보 Task 5: ④도 ③과 같은 강우 해석(view_scenario.resolveRain)을 쓴다. fx60 해시로 연 동별 현황의 단계 = ③ 단계(실자료 은평구)
+test('s4 with the assumed forecast fx60 opens and ranks the gu like s3', async () => {
+  const meta = JSON.parse(readFileSync(new URL('../../web/data/meta.json', import.meta.url), 'utf8'));
+  const table = JSON.parse(readFileSync(new URL('../../web/data/dong_table.json', import.meta.url), 'utf8')).dongs;
+  const cells = JSON.parse(readFileSync(new URL('../../web/data/cells/11380.json', import.meta.url), 'utf8')).cells;
+  const coords = JSON.parse(readFileSync(new URL('../../web/data/kma_grids.json', import.meta.url), 'utf8')).grids;
+  const src = { coords: async () => coords, forecast: async () => { throw new Error('no server call'); }, midterm: async () => null, now: () => new Date() };
+  const fx60 = await resolveRain({ kind: 'fxassume', mm: 60 }, cells, src);
+  const s3 = tierModel(cells, fx60.rankRain, meta.levels).tiers;
+  const dong = cells.find((c) => s3.get(c.id).rank === 1).dong; // ③ 1위 구역이 있는 동(범위 안 구역이 있다)
+  const state = parseHash(`#s4/gu=11380/rain=fx60/budget=10/dong=${dong}/view=risk_gu`, meta);
+  assert.deepEqual([state.section, state.rain, state.dong], ['s4', { kind: 'fxassume', mm: 60 }, dong]);
+  const r = await resolveRain(state.rain, cells, src);
+  assert.equal(r.failed, null);
+  assert.equal(r.action.level, 'inspect');
+  const data = { dongs: new Map(table.map((d) => [d.adm_cd2, d])), records: null, guName: () => '은평구', cells, info: null, levels: meta.levels };
+  const m = dongCardModel(data, dong, r.rankRain, 10);
+  assert.deepEqual([...m.tiers], [...s3]);
+  assert.ok(m.items.length > 0);
+  assert.equal(scenarioTag(r.rain), '강우 시나리오 적용 중(예보 가정(시연): 이틀 뒤 시간당 60mm)');
+  // 화면 연결: 칸을 받은 뒤 resolveRain으로 강우를 붙이고, 단계·표지·알림은 붙인 강우(rankRain·rain)로 그린다
+  const code = readFileSync(new URL('../../web/js/view_dong.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const paint = code.slice(code.indexOf('async function paint'), code.indexOf('function show('));
+  assert.ok(paint.indexOf('loadCells') < paint.indexOf('resolver.resolve(') && paint.indexOf('resolver.resolve(') < paint.indexOf('dongCardModel('));
+  assert.match(code, /const resolver = rainResolver\(ctx\)/); // ③과 같은 해석기(같은 구·시나리오면 다시 받지 않음, 수정 1회차)
+  assert.match(paint, /dongCardModel\(\{ \.\.\.data, cells, info \}, code, applied\.rankRain, pct\)/);
+  assert.match(paint, /forecastFailedText\(applied\.failed\)/);
+});
+
+// Task 4 검토: ④도 받는 중·받지 못함 상태에서 구역 값 없는 예보 강우를 tierModel·inspectionNotices에 넘기지 않는다(영문 RangeError가 오류 띠로 가지 않게).
+// 칸을 받기 전 머리는 강우 미적용 모형으로 그리고, 칸을 받은 뒤에는 resolveRain이 낸 강우(모든 구역 값 또는 실패면 강우 미적용)만 쓴다
+test('s4 never hands tierModel or inspectionNotices a forecast rain without zone values', async () => {
+  const meta = JSON.parse(readFileSync(new URL('../../web/data/meta.json', import.meta.url), 'utf8'));
+  const table = JSON.parse(readFileSync(new URL('../../web/data/dong_table.json', import.meta.url), 'utf8')).dongs;
+  const cells = JSON.parse(readFileSync(new URL('../../web/data/cells/11380.json', import.meta.url), 'utf8')).cells;
+  const data = { dongs: new Map(table.map((d) => [d.adm_cd2, d])), records: null, guName: () => '은평구', cells, info: null, levels: meta.levels };
+  const bare = { kind: 'forecast', mode: 'h24' };
+  assert.throws(() => dongCardModel(data, cells[0].dong, bare, 10), RangeError);
+  const failing = { coords: async () => [], forecast: async () => { throw new ForecastError('예보 서버에 연결되지 않음'); }, midterm: async () => null, now: () => new Date() };
+  const r = await resolveRain(bare, cells, failing);
+  assert.deepEqual([r.rain, r.rankRain, r.failed], [{ kind: 'none' }, { kind: 'none' }, '예보 서버에 연결되지 않음']);
+  assert.doesNotThrow(() => dongCardModel(data, cells[0].dong, r.rankRain, 10));
+  assert.deepEqual(inspectionNotices(r.rain, cells, { features: [] }), []);
+  const code = readFileSync(new URL('../../web/js/view_dong.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.match(code, /renderHead\(dongCardModel\(\{ \.\.\.data, cells: \[\], info: null \}, code, NO_RAIN, pct\), state, gu\)/);
+  const paint = code.slice(code.indexOf('async function paint'), code.indexOf('function show('));
+  assert.match(paint, /resolver\.resolve\(state\.rain, gu, cells\)/);
+  assert.doesNotMatch(paint.replace(/resolver\.(ready|resolve)\(state\.rain, gu(, cells)?\)/g, ''), /state\.rain/); // 상태의 강우는 해석기에만 넘긴다
+  assert.match(paint, /inspectionNotices\(applied\.rain, cells/);
+  assert.match(paint.slice(paint.indexOf('resolver.resolve('), paint.indexOf('dongCardModel(')), /if \(!latest\.isCurrent\(token\)\) return;/);
+  // 받기 전 표지: 예보를 아직 받지 않았으면 숨긴다(③과 같은 규칙, 수정 1회차)
+  assert.match(code, /setTag\(resolver\.ready\(state\.rain, gu\) \? state\.rain : NO_RAIN\)/);
 });
 
 test('createLatest: only the latest token is current (stale async results are dropped)', () => {

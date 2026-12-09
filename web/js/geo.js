@@ -56,6 +56,29 @@ export function cellBounds(ll) {
   return [[ll[0] - dLat, ll[1] - dLng], [ll[0] + dLat, ll[1] + dLng]];
 }
 
+const CELL_M = 100; // 칸 id 격자 간격(m)
+
+/**
+ * 칸 묶음의 바깥 둘레 선분(③ 점검 범위 테두리, map.tierCellLayer의 merged). 이웃은 칸 id(데이터 계약 `^\d+00_\d+00$`,
+ * EPSG:5179 동향_북향 m)로 찾고, 이웃 칸이 묶음 밖인 변만 낸다. 선분 끝점은 그 칸의 cellBounds 모서리다.
+ * 칸마다 북·남·동·서 순서다. 대각선으로만 닿은 칸은 이웃이 아니다.
+ * @param {{id: string, ll: number[]}[]} cells
+ * @returns {number[][][]} [[[lat, lng], [lat, lng]], …]
+ */
+export function outlineSegments(cells) {
+  const ids = new Set(cells.map((c) => c.id));
+  const segs = [];
+  for (const c of cells) {
+    const [x, y] = c.id.split('_').map(Number);
+    const [[s, w], [n, e]] = cellBounds(c.ll);
+    if (!ids.has(`${x}_${y + CELL_M}`)) segs.push([[n, w], [n, e]]);
+    if (!ids.has(`${x}_${y - CELL_M}`)) segs.push([[s, w], [s, e]]);
+    if (!ids.has(`${x + CELL_M}_${y}`)) segs.push([[s, e], [n, e]]);
+    if (!ids.has(`${x - CELL_M}_${y}`)) segs.push([[s, w], [n, w]]);
+  }
+  return segs;
+}
+
 // 칸 목록 전체를 덮는 사각형 [[남, 서], [북, 동]](칸마다 cellBounds의 합집합. ③ 지도를 공개 칸 범위에 맞출 때 쓴다).
 // ll이 숫자 두 개가 아닌 칸은 건너뛰고, 쓸 칸이 없으면 null.
 export function cellsBounds(cells) {
