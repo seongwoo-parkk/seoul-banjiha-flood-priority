@@ -5,7 +5,7 @@
 // - 단기예보 발표 02·05·08·11·14·17·20·23시, 제공 = 발표 + 10분. 중기육상예보 18시 1회, 18:10부터 쓴다고 본다.
 import { GRIDS } from './grids.js';
 
-export const PARTS = 8;
+export const PARTS = 16;                                      // 배포 점검(Ruling 32): 묶음당 격자 2개(요청 하나의 처리량 절반)
 export const FETCH_TIMEOUT_MS = 8000;
 const VILAGE = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst';
 const MIDLAND = 'https://apis.data.go.kr/1360000/MidFcstInfoService/getMidLandFcst';
@@ -207,7 +207,8 @@ async function gridItems(fetchFn, key, base, g, timeoutMs) {
 // 캐시에는 시각과 무관한 기상청 자료만 둔다. 단기: 발표·묶음별 격자 PCP 행 [예보 시각 'YYYYMMDDHHmm', 원문](3시간 정성 코드 행 포함,
 // gridMaxima가 1시간 간격 구간을 다시 가린다). 중기: 발표별 item(강수 가능성·날씨 필드만). h24·all(지금 시간부터)과 4–7일 뒤(오늘 날짜부터)는
 // 캐시 적중이든 아니든 요청마다 계산한다. 캐시 키·저장본에 키와 요청 주소는 없다. 키의 c= 표지는 저장본 꼴이 바뀌면 함께 바꾼다
-const CACHE_FORM = 'rows1';
+// (Ruling 33: 묶음 8개 → 16개로 묶음별 저장본의 격자가 바뀌어 rows2. 8묶음 시절 rows1 저장본은 읽지 않는다)
+const CACHE_FORM = 'rows2';
 const packRows = (items) => items
   .filter((it) => it && it.category === 'PCP' && it.fcstDate && it.fcstTime)
   .map((it) => [`${it.fcstDate}${String(it.fcstTime).padStart(4, '0')}`, String(it.fcstValue ?? '')]);
@@ -319,12 +320,14 @@ async function fillOnce(cache, key, fetchPayload, ttlOf, onGood) {
 }
 
 /**
- * GET /api/forecast?part=k → { base, part, grids: [{ nx, ny, h24, all }], unparsed, source }.
+ * GET /api/forecast?parts=16&part=k → { base, part, grids: [{ nx, ny, h24, all }], unparsed, source }.
+ * parts = 묶음 수(Ruling 34): 서버 PARTS와 다르거나 없으면 묶음 번호 오류와 같은 400(8묶음 시절 브라우저 캐시 응답 ?part=k와 섞이지 않게).
  * waitUntil = Pages Functions 문맥의 ctx.waitUntil(없으면 등록하지 않음, 시험)
  */
 export async function handleForecast({ url, env, fetchFn, cache, now, timeoutMs = FETCH_TIMEOUT_MS, waitUntil = null }) {
+  if (url.searchParams.get('parts') !== String(PARTS)) return fail(400, { error: MSG.badPart });
   const p = url.searchParams.get('part');
-  if (p === null || !/^[0-9]$/.test(p) || +p >= PARTS) return fail(400, { error: MSG.badPart });
+  if (p === null || !/^(0|[1-9][0-9]?)$/.test(p) || +p >= PARTS) return fail(400, { error: MSG.badPart });   // 앞자리 0·부호·소수·공백 거부
   const part = +p;
   const key = env?.KMA_SERVICE_KEY;
   if (!key) return fail(503, { error: MSG.noKey });

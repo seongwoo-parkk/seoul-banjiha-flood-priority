@@ -38,10 +38,11 @@ class TestServiceGrids(unittest.TestCase):
         self.assertGreater(len(self.points), 10000)
         self.assertEqual(len(self.want), 32)
         self.assertEqual(self.K.service_grids(CELLS), self.want)
-    def test_parts_four_each_in_order(self):                   # PARTS = 8: (nx, ny) 오름차순으로 4개씩
+    def test_parts_two_each_in_order(self):                    # PARTS = 16: (nx, ny) 오름차순으로 2개씩
+        self.assertEqual(self.K.PARTS, 16)
         rows = self.K.assign_parts(self.want)
         self.assertEqual([(nx, ny) for nx, ny, _ in rows], self.want)
-        self.assertEqual([p for _, _, p in rows], [i // 4 for i in range(32)])
+        self.assertEqual([p for _, _, p in rows], [i // 2 for i in range(32)])
 class TestGeneratedFiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -49,13 +50,13 @@ class TestGeneratedFiles(unittest.TestCase):
         cls.want = sorted({cls.K.latlon_to_grid(lat, lng) for lat, lng in service_points()})
         cls.js_bytes, cls.json_bytes = JS.read_bytes(), JSON_FILE.read_bytes()
         cls.js, cls.doc = cls.js_bytes.decode('utf-8'), json.loads(cls.json_bytes.decode('utf-8'))
-    def test_js_rows(self):                                    # GRIDS = [{ nx, ny, part }] 32개, part 0–7 각 4개, (nx, ny) 오름차순
+    def test_js_rows(self):                                    # GRIDS = [{ nx, ny, part }] 32개, part 0–15 각 2개, (nx, ny) 오름차순
         self.assertTrue(self.js.startswith('// 생성물'), self.js[:40])
         self.assertIn('export const GRIDS = Object.freeze([', self.js)
         rows = [tuple(map(int, m)) for m in ROW.findall(self.js)]
         self.assertEqual([(nx, ny) for nx, ny, _ in rows], self.want)
-        self.assertEqual([p for _, _, p in rows], [i // 4 for i in range(32)])
-        self.assertEqual(Counter(p for _, _, p in rows), {p: 4 for p in range(8)})
+        self.assertEqual([p for _, _, p in rows], [i // 2 for i in range(32)])
+        self.assertEqual(Counter(p for _, _, p in rows), {p: 2 for p in range(16)})
     def test_json_grids(self):                                 # { contract, note, grids: [{ nx, ny, lat, lng }] }, lat·lng = 격자 중심 소수 5자리
         self.assertEqual(set(self.doc), {'contract', 'note', 'grids'})
         self.assertRegex(self.doc['contract'], r'^1\.\d+$')     # web/data 계약 V1

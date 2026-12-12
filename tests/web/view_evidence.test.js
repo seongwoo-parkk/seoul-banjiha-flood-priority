@@ -760,7 +760,7 @@ test('s9 ⑥-4 rain-rate box: one row per bin, masked cells, slide-style lines w
 
 // 예보 Task 7(설계 6.4 ⑥ "기상청 예보 입력"): 작동 방식(본문) + 보는 법·의미 + 한계 3줄(5km·1시간 누적 예보와 학습 강우(강우량계 60분 최대)의
 // 정의 차이 / 30mm 이상 구간을 40·60으로 바꿈 / 3일 뒤는 정량 없음). 고정 문장이라 자료가 없어도 그린다. 표가 없어 data-ev가 없다
-// (smoke #s9 표 4개 그대로). 숫자(격자 32개·묶음 8개·발표 시각·권고 경계와 제안 범위·구간 변환값)는 코드 상수와 맞춘다
+// (smoke #s9 표 4개 그대로). 숫자(격자 32개·묶음 16개·발표 시각·권고 경계와 제안 범위·구간 변환값)는 코드 상수와 맞춘다
 const FIELD_OR_TOKEN = /\b(PCP|TMP|nx|ny|base_?time|base_?date|fcst\w*|h24|fc24|fcall|fx40|fx60|tmFc|regId|rnSt\w*|wf\d\w*|mmById|baseLabel)\b/;
 const UNDECIDED = /미정|임시|미확인|준비 중|미구현|확인 필요|예정|추후|TBD|Part 2/;
 test('s9 ⑥-5 forecast-input box: how it works, three limits, fixed slide-style text tied to the code constants', () => {
@@ -789,9 +789,9 @@ test('s9 ⑥-5 forecast-input box: how it works, three limits, fixed slide-style
     '기상청 예보는 30mm 이상을 두 구간(30.0~50.0mm, 50.0mm 이상)으로만 줌 → 계산에는 각각 40mm·60mm로 바꿔 넣음(담당자 탭에 예보 원문 함께 표시)',
     '1시간 단위 예보는 약 3일까지 → 4–7일 뒤는 강수확률·날씨만 참고, 정량 예보 없음',
   ]);
-  // 문장의 숫자 = 코드 상수: 격자 32개(kma_grids.json, 서버 묶음 8개 × 4), 권고 단계 경계·제안 범위(forecast.actionLevel), 구간 변환값(kma.parsePcp)
+  // 문장의 숫자 = 코드 상수: 격자 32개(kma_grids.json, 서버 묶음 16개 × 2), 권고 단계 경계·제안 범위(forecast.actionLevel), 구간 변환값(kma.parsePcp)
   assert.equal(readData('kma_grids.json').grids.length, 32);
-  assert.deepEqual([PARTS, FORECAST_PARTS], [8, 8]);
+  assert.deepEqual([PARTS, FORECAST_PARTS], [16, 16]);
   assert.deepEqual([29.9, 30, 49.9, 50].map((mm) => { const a = actionLevel(mm); return [a.label, a.budget]; }),
     [['평상', null], ['사전 연락 권고', 0.1], ['사전 연락 권고', 0.1], ['사전 점검·연락 권고', 0.2]]);
   assert.deepEqual(['30.0~50.0mm', '50.0mm 이상'].map(parsePcp), [40, 60]);

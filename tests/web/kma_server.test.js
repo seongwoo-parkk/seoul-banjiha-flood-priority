@@ -71,12 +71,16 @@ function fakeCache({ clock = null } = {}) {
   };
 }
 
-const forecastUrl = (part) => new URL(`https://example.test/api/forecast${part === undefined ? '' : `?part=${part}`}`);
+// 화면과 같은 꼴(Ruling 34): ?parts=16&part=k
+const forecastUrl = (part) => new URL(`https://example.test/api/forecast?parts=16${part === undefined ? '' : `&part=${part}`}`);
 const NOW = real(2026, 12, 7, 7, 30);                                    // KST 07:30 → 05시 발표
 
 test('PARTS and timeout constants', () => {
-  assert.equal(PARTS, 8);
-  assert.equal(new Set(GRIDS.map((g) => g.part)).size, PARTS);
+  assert.equal(PARTS, 16);
+  const per = new Map();
+  for (const g of GRIDS) per.set(g.part, (per.get(g.part) ?? 0) + 1);
+  assert.deepEqual([...per.keys()].sort((a, b) => a - b), Array.from({ length: 16 }, (_, k) => k));   // part 0–15
+  assert.ok([...per.values()].every((n) => n === 2));                                                // 묶음당 격자 2개
   assert.equal(FETCH_TIMEOUT_MS, 8000);
 });
 
@@ -130,7 +134,7 @@ test('gridMaxima: no hourly rows gives nulls', () => {
   assert.equal(m.all.mm, null);
 });
 
-test('handleForecast: part 3 calls only its four grids, response shape and headers', async () => {
+test('handleForecast: part 3 calls only its two grids, response shape and headers', async () => {
   const { fetchFn, calls } = fakeKma({ pcp: (i, nx) => (i === 4 ? `${nx}.0mm` : '강수없음') });
   const res = await handleForecast({ url: forecastUrl(3), env: { KMA_SERVICE_KEY: KEY }, fetchFn, cache: fakeCache(), now: NOW });
   assert.equal(res.status, 200);
@@ -138,7 +142,7 @@ test('handleForecast: part 3 calls only its four grids, response shape and heade
   assert.equal(res.headers.get('cache-control'), 'public, max-age=600');
   assert.equal(res.headers.get('access-control-allow-origin'), null);
   const want = GRIDS.filter((g) => g.part === 3);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 2);
   assert.deepEqual(calls.map((c) => [+c.q.get('nx'), +c.q.get('ny')]).sort(), want.map((g) => [g.nx, g.ny]).sort());
   for (const c of calls) {
     assert.equal(c.host, 'apis.data.go.kr');
@@ -167,8 +171,8 @@ test('handleForecast: totalCount over 1000 fetches page 2', async () => {
   const { fetchFn, calls } = fakeKma({ hours: 600, pcp: (i) => (i === 590 ? '12.0mm' : '강수없음') });
   const res = await handleForecast({ url: forecastUrl(0), env: { KMA_SERVICE_KEY: KEY }, fetchFn, cache: fakeCache(), now: NOW });
   assert.equal(res.status, 200);
-  assert.equal(calls.length, 8);
-  assert.equal(calls.filter((c) => c.q.get('pageNo') === '2').length, 4);
+  assert.equal(calls.length, 4);
+  assert.equal(calls.filter((c) => c.q.get('pageNo') === '2').length, 2);
   const body = await res.json();
   for (const g of body.grids) assert.equal(g.all.mm, 12);                                    // 2쪽에만 있는 행
 });
@@ -190,7 +194,7 @@ test('handleForecast: cache hit makes no fetch, new base misses', async () => {
   assert.notDeepEqual(againBody, await first.json());
   const k3 = fakeKma();
   await handleForecast({ url: forecastUrl(1), env: { KMA_SERVICE_KEY: KEY }, fetchFn: k3.fetchFn, cache, now: real(2026, 12, 7, 8, 10) });
-  assert.equal(k3.calls.length, 4);                                                          // 08시 발표 = 다른 캐시 키
+  assert.equal(k3.calls.length, 2);                                                          // 08시 발표 = 다른 캐시 키
   const stored = [...cache.store.values()][0];
   assert.match(stored.headers.get('cache-control'), /max-age=\d+/);
 });
@@ -338,10 +342,10 @@ test('cache keys use a fixed origin: deployment and custom hostnames share one e
   const cache = fakeCache();
   const k = fakeKma();
   for (const host of ['seoul-banjiha-flood-priority.pages.dev', 'abc123.seoul-banjiha-flood-priority.pages.dev', 'example.test']) {
-    const res = await handleForecast({ url: new URL(`https://${host}/api/forecast?part=2`), env: { KMA_SERVICE_KEY: KEY }, fetchFn: k.fetchFn, cache, now: NOW });
+    const res = await handleForecast({ url: new URL(`https://${host}/api/forecast?parts=16&part=2`), env: { KMA_SERVICE_KEY: KEY }, fetchFn: k.fetchFn, cache, now: NOW });
     assert.equal(res.status, 200, host);
   }
-  assert.equal(k.calls.length, 4);                                                           // 주소가 셋이어도 기상청은 한 번(격자 4개)
+  assert.equal(k.calls.length, 2);                                                           // 주소가 셋이어도 기상청은 한 번(격자 2개)
   const mid = fakeMid();
   for (const host of ['seoul-banjiha-flood-priority.pages.dev', 'example.test']) {
     await handleMidterm({ url: new URL(`https://${host}/api/midterm`), env: { KMA_SERVICE_KEY: KEY }, fetchFn: mid.fetchFn, cache, now: NOW });
@@ -355,7 +359,7 @@ test('concurrent misses in one isolate share one KMA fill', async () => {
   const cache = fakeCache();
   const res = await Promise.all(Array.from({ length: 20 }, () => handleForecast({ url: forecastUrl(6), env: { KMA_SERVICE_KEY: KEY }, fetchFn: k.fetchFn, cache, now: NOW })));
   assert.ok(res.every((r) => r.status === 200));
-  assert.ok(k.calls.length <= 4, `KMA calls: ${k.calls.length}`);                            // 묶음당 격자 4 × 1쪽
+  assert.ok(k.calls.length <= 2, `KMA calls: ${k.calls.length}`);                            // 묶음당 격자 2 × 1쪽
   const bodies = await Promise.all(res.map((r) => r.json()));
   assert.ok(bodies.every((b) => JSON.stringify(b) === JSON.stringify(bodies[0])));
   const mid = fakeMid();
@@ -370,17 +374,17 @@ test('a failure is remembered for 60 s per part and issue, then fetched again', 
   const at = () => handleForecast({ url: forecastUrl(3), env: { KMA_SERVICE_KEY: KEY }, fetchFn: k.fetchFn, cache, now: new Date(t) });
   const r1 = await at();
   assert.deepEqual([r1.status, await r1.json()], [502, { error: '기상청 응답 오류', code: '22' }]);
-  assert.equal(k.calls.length, 4);
+  assert.equal(k.calls.length, 2);
   t += 59 * 1000;
   const r2 = await at();
   assert.deepEqual([r2.status, await r2.json(), r2.headers.get('cache-control')], [502, { error: '기상청 응답 오류', code: '22' }, 'no-store']);
-  assert.equal(k.calls.length, 4);                                                           // 60초 안: 기상청 호출 0
+  assert.equal(k.calls.length, 2);                                                           // 60초 안: 기상청 호출 0
   const other = await handleForecast({ url: forecastUrl(4), env: { KMA_SERVICE_KEY: KEY }, fetchFn: k.fetchFn, cache, now: new Date(t) });
   assert.equal(other.status, 502);
-  assert.equal(k.calls.length, 8);                                                           // 다른 묶음은 따로
+  assert.equal(k.calls.length, 4);                                                           // 다른 묶음은 따로
   t += 2 * 1000;
   await at();
-  assert.equal(k.calls.length, 12);                                                          // 60초 뒤 다시 받는다
+  assert.equal(k.calls.length, 6);                                                           // 60초 뒤 다시 받는다
   // 중기예보도 같은 방식
   const m = fakeMid({ codeFor: () => '22' });
   const mc = fakeCache({ clock: () => t });
@@ -403,9 +407,9 @@ test('a new issue that fails or times out falls back to the last good issue of t
   const body = await r.json();
   assert.equal(body.base, '2026-12-07T05:00+09:00');                                          // 화면 발표 표기가 이전 발표임을 보인다
   for (const g of body.grids) assert.deepEqual(g.h24, { mm: 60, raw: '50.0mm 이상', at: '2026-12-07T11:00+09:00' });   // 지금 시간부터 다시 계산
-  assert.equal(hang.n, 4);
+  assert.equal(hang.n, 2);
   const again = await handleForecast({ url: forecastUrl(5), env, fetchFn: hang.fetchFn, cache, now: new Date(t + 30e3), timeoutMs: 30 });
-  assert.deepEqual([again.status, (await again.json()).base, hang.n], [200, '2026-12-07T05:00+09:00', 4]);   // 실패 표지 60초: 호출 0
+  assert.deepEqual([again.status, (await again.json()).base, hang.n], [200, '2026-12-07T05:00+09:00', 2]);   // 실패 표지 60초: 호출 0
   // 6시간이 넘은 자료만 있으면 502
   t = real(2026, 12, 7, 11, 12).getTime();                                                     // 11시 발표, 05시 발표는 6시간 12분 전
   const old = await handleForecast({ url: forecastUrl(5), env, fetchFn: fakeKma({ codeFor: () => '22' }).fetchFn, cache, now: new Date(t) });
@@ -438,7 +442,7 @@ test('a stuck shared fill does not hang later requests: bounded wait, then last-
     const a = dead();
     handleForecast({ url: forecastUrl(7), env, fetchFn: a.fetchFn, cache, now: at, timeoutMs: 1e9, waitUntil });
     await flush();
-    assert.deepEqual([a.n, kept.length], [4, 1]);
+    assert.deepEqual([a.n, kept.length], [2, 1]);
     const b = fakeKma();
     let done = null;
     const pb = handleForecast({ url: forecastUrl(7), env, fetchFn: b.fetchFn, cache, now: at, timeoutMs: T, waitUntil }).then((r) => { done = r; return r; });
@@ -455,7 +459,7 @@ test('a stuck shared fill does not hang later requests: bounded wait, then last-
     // 상한이 지났다: 묵은 항목을 버리고 새로 채운다(기상청 다시 호출)
     const c = fakeKma();
     const rc = await handleForecast({ url: forecastUrl(7), env, fetchFn: c.fetchFn, cache, now: at, timeoutMs: T, waitUntil });
-    assert.deepEqual([rc.status, (await rc.json()).base, c.calls.length, kept.length], [200, '2026-12-07T08:00+09:00', 4, 2]);
+    assert.deepEqual([rc.status, (await rc.json()).base, c.calls.length, kept.length], [200, '2026-12-07T08:00+09:00', 2, 2]);
   }
   // 중기예보: 멈춘 채우기를 기다리는 요청은 상한 뒤 502 TIMEOUT, 그 뒤 요청은 새로 받는다
   const kept = [];
@@ -483,7 +487,7 @@ test('waitUntil gets one non-rejecting promise per new fill, even when the fill 
   const k = fakeKma({ codeFor: () => '22' });
   const res = await Promise.all(Array.from({ length: 5 }, () => handleForecast({ url: forecastUrl(1), env, fetchFn: k.fetchFn, cache: fakeCache(), now: NOW, waitUntil })));
   assert.ok(res.every((r) => r.status === 502));
-  assert.equal(k.calls.length, 4);
+  assert.equal(k.calls.length, 2);
   assert.equal(kept.length, 1);
   assert.equal(await kept[0], undefined);                                                    // 실패한 채우기여도 거부하지 않는다
   const m = fakeMid({ codeFor: () => '22' });
@@ -503,12 +507,71 @@ test('a cache write failure does not turn good KMA data into an error', async ()
 
 test('part out of range or not a number gives 400', async () => {
   const { fetchFn, calls } = fakeKma();
-  for (const p of [undefined, '', 'x', '-1', '8', '3.5', '1e0', ' 3', '03']) {
-    const res = await handleForecast({ url: forecastUrl(p), env: { KMA_SERVICE_KEY: KEY }, fetchFn, cache: fakeCache(), now: NOW });
+  const cache = fakeCache();
+  for (const p of [undefined, '', 'x', '-1', '%2B1', '16', '08', '1.5', '3.5', '1e0', ' 1', ' 3', '03', '100']) {   // %2B1 = '+1'
+    const res = await handleForecast({ url: forecastUrl(p), env: { KMA_SERVICE_KEY: KEY }, fetchFn, cache, now: NOW });
     assert.equal(res.status, 400, String(p));
     assert.deepEqual(await res.json(), { error: '묶음 번호가 올바르지 않음' });
   }
   assert.equal(calls.length, 0);
+  assert.deepEqual(cache.ops, []);
+});
+
+// 배포 점검(Ruling 32): 묶음 0–15 모두 정상 처리 경로(두 자리 번호 10–15 포함), 묶음마다 격자 2개
+test('parts 0 to 15 are all served, two grids each', async () => {
+  for (let k = 0; k < 16; k += 1) {
+    const { fetchFn, calls } = fakeKma();
+    const res = await handleForecast({ url: forecastUrl(String(k)), env: { KMA_SERVICE_KEY: KEY }, fetchFn, cache: fakeCache(), now: NOW });
+    assert.equal(res.status, 200, String(k));
+    const body = await res.json();
+    assert.equal(body.part, k);
+    assert.deepEqual(body.grids.map((g) => [g.nx, g.ny]), GRIDS.filter((g) => g.part === k).map((g) => [g.nx, g.ny]));
+    assert.deepEqual([body.grids.length, calls.length], [2, 2], String(k));
+  }
+});
+
+// Ruling 34: 묶음 수 parts가 서버와 다르거나 없으면 묶음 번호와 같은 400(8묶음 시절 브라우저 캐시 응답 ?part=k와 섞이지 않게). 기상청·캐시를 건드리지 않는다
+test('parts missing or not 16 gives 400 without calling KMA or the cache', async () => {
+  const { fetchFn, calls } = fakeKma();
+  const cache = fakeCache();
+  for (const q of ['?part=0', '?parts=8&part=0', '?parts=016&part=0']) {
+    const res = await handleForecast({ url: new URL(`https://example.test/api/forecast${q}`), env: { KMA_SERVICE_KEY: KEY }, fetchFn, cache, now: NOW });
+    assert.equal(res.status, 400, q);
+    assert.deepEqual(await res.json(), { error: '묶음 번호가 올바르지 않음' });
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+  }
+  assert.equal(calls.length, 0);
+  assert.deepEqual(cache.ops, []);
+});
+
+// Ruling 33: 캐시 키 표지 c=rows2. 8묶음 시절 c=rows1 저장본(격자 4개)은 이 발표 자료로도, 최근 정상 자료로도 쓰지 않는다
+test('cache keys carry c=rows2; old c=rows1 entries are neither served nor used as last good', async () => {
+  const oldPayload = { base: '2026-12-07T05:00+09:00', grids: GRIDS.slice(0, 4).map((g) => ({ nx: g.nx, ny: g.ny,
+    rows: Array.from({ length: 30 }, (_, i) => { const t = new Date(Date.UTC(2026, 11, 7, 6 + i)); return [`${ymd(t)}${hh00(t)}`, '50.0mm 이상']; }) })) };
+  const env = { KMA_SERVICE_KEY: KEY };
+  // 이 발표 자료: rows1 저장본이 있어도 기상청을 부르고 격자 2개를 돌려준다
+  const cache = fakeCache();
+  await cache.put(`${CACHE_ORIGIN}forecast?part=0&base=202612070500&c=rows1`, jsonRes(oldPayload));
+  await cache.put(`${CACHE_ORIGIN}forecast-last?part=0&c=rows1`, jsonRes(oldPayload));
+  const k = fakeKma();
+  const res = await handleForecast({ url: forecastUrl(0), env, fetchFn: k.fetchFn, cache, now: NOW });
+  assert.equal(res.status, 200);
+  assert.equal(k.calls.length, 2);
+  const body = await res.json();
+  assert.deepEqual(body.grids.map((g) => [g.nx, g.ny]), GRIDS.filter((g) => g.part === 0).map((g) => [g.nx, g.ny]));
+  for (const g of body.grids) assert.equal(g.h24.mm, 0);                                     // rows1 저장본의 50.0mm 이상이 아니다
+  assert.deepEqual([...cache.store.keys()].filter((x) => !x.includes('c=rows1')).sort(),
+    [`${CACHE_ORIGIN}forecast-last?part=0&c=rows2`, `${CACHE_ORIGIN}forecast?part=0&base=202612070500&c=rows2`]);
+  // 최근 정상 자료: rows1 저장본만 있으면 대체하지 않고 502
+  const lastOnly = fakeCache();
+  await lastOnly.put(`${CACHE_ORIGIN}forecast-last?part=0&c=rows1`, jsonRes(oldPayload));
+  const bad = fakeKma({ codeFor: () => '22' });
+  const r2 = await handleForecast({ url: forecastUrl(0), env, fetchFn: bad.fetchFn, cache: lastOnly, now: real(2026, 12, 7, 8, 15) });
+  assert.deepEqual([r2.status, await r2.json(), bad.calls.length], [502, { error: '기상청 응답 오류', code: '22' }, 2]);
+  // 중기예보 키도 같은 표지
+  const mc = fakeCache();
+  assert.equal((await handleMidterm({ url: new URL('https://example.test/api/midterm'), env, fetchFn: fakeMid().fetchFn, cache: mc, now: NOW })).status, 200);
+  assert.deepEqual([...mc.store.keys()], [`${CACHE_ORIGIN}midterm?tmFc=202612061800&c=rows2`]);
 });
 
 // 중기육상예보 item(서울·인천·경기). n일 뒤(발표일 기준) 오전·오후 강수확률 rnSt{n}Am·Pm, 날씨 wf{n}Am·Pm, 8일 뒤부터는 하루 한 값
@@ -592,10 +655,10 @@ test('route modules wire request, env, fetch, caches.default and ctx.waitUntil',
     const { onRequestGet: mid } = await import('../../functions/api/midterm.js');
     const kept = [];
     const ctx = (u, env) => ({ request: new Request(u), env, waitUntil(p) { kept.push(p); } });   // Pages Functions 문맥(EventContext)의 waitUntil
-    const r1 = await fc(ctx('https://example.test/api/forecast?part=5', { KMA_SERVICE_KEY: KEY }));
+    const r1 = await fc(ctx('https://example.test/api/forecast?parts=16&part=5', { KMA_SERVICE_KEY: KEY }));
     assert.equal(r1.status, 200);
     assert.equal((await r1.json()).part, 5);
-    assert.equal(k.calls.length, 4);
+    assert.equal(k.calls.length, 2);
     assert.ok(cache.ops.includes('put'));
     assert.equal(kept.length, 1);                                                             // 새 채우기 하나 = waitUntil 한 번(최종 재검토 N1)
     const m = fakeMid();

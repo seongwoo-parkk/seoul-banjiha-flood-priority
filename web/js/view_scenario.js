@@ -586,7 +586,7 @@ export function staleOnStart(drawn, state, ready) {
 /**
  * 강우 해석기(수정 1회차, 코드 검토 Important 2): 같은 구·같은 강우 시나리오(scenarioKey)면 마지막 해석 결과를 다시 쓴다. 점검 범위·구역·지도 색·동만
  * 바뀐 그리기는 다시 받지 않고, 구나 시나리오가 바뀔 때만 다시 해석한다(시간이 지나도 같은 화면에서 발표가 몰래 바뀌지 않는다). 실패는 FAIL_REUSE_MS(60초)
- * 동안 다시 쓰고(누를 때마다 묶음 8개를 다시 받지 않는다) 그 뒤 다음 그리기에서 다시 받는다. 기상청 예보·예보 가정이 아니면 그대로 해석한다.
+ * 동안 다시 쓰고(누를 때마다 묶음 16개를 다시 받지 않는다) 그 뒤 다음 그리기에서 다시 받는다. 기상청 예보·예보 가정이 아니면 그대로 해석한다.
  * @param {object} src resolveRain의 src
  * @param {() => number} [clock] 지금 시각(ms, 시험용)
  * @returns {{resolve: (rain, gu, cells) => Promise<object>, ready: (rain, gu) => boolean}} ready = 기다리지 않고 바로 그릴 수 있는가

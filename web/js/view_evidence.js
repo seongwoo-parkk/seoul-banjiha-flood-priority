@@ -175,7 +175,7 @@ export const S9_MEANING = Object.freeze([
 // 사실 출처: 설계 3(단기예보 5km 격자·하루 8회 발표 + 10분, 30mm 이상 두 구간, 글피까지 1시간 간격, 공공누리 제1유형, 중기예보 강수확률·날씨만),
 // 6.1(서버 = 격자별 최대 두 개 + 원문, 다음 발표까지 캐시, 키는 환경변수만), 6.2(IDW p = 2, 기존 표 보간, 실패 = 미적용 순위·다른 시나리오 무관),
 // 6.7(권고 경계 30·50mm = 기상청 구간 경계, 제안 범위 10·20%는 단추로만, 같은 비 가정은 구 안 순서 거의 그대로). 코드 상수(격자 32개 = kma_grids.json,
-// 묶음 8개, forecast.actionLevel, kma.parsePcp)와 맞는지는 tests/web/view_evidence.test.js가 본다. 한계 3줄 = 설계 6.4 그대로의 세 항목
+// 묶음 16개, forecast.actionLevel, kma.parsePcp)와 맞는지는 tests/web/view_evidence.test.js가 본다. 한계 3줄 = 설계 6.4 그대로의 세 항목
 export const S9_FORECAST = Object.freeze({
   how: Object.freeze([
     '자료 = 기상청 단기예보(5km 격자 1시간 강수량)·중기예보(4–7일 뒤 강수확률·날씨), 공공데이터포털 · 공공누리 제1유형(출처표시)',

@@ -1,5 +1,5 @@
 // 기상청 예보 강우(순수 모듈, DOM·Leaflet 없음). 담당자 탭 강우 시나리오 "기상청 예보"·"예보 가정(시연)"이 쓴다.
-// - 서버(functions/api/forecast.js)의 격자 묶음 8개를 동시에 받아 합친다. 서버 응답에는 위경도가 없으므로 web/data/kma_grids.json의
+// - 서버(functions/api/forecast.js)의 격자 묶음 16개를 동시에 받아 합친다. 서버 응답에는 위경도가 없으므로 web/data/kma_grids.json의
 //   격자 중심(coords)과 (nx, ny)로 결합한다. 묶음 하나라도 실패하거나, 좌표 없는 격자·빠진 격자·숫자가 아닌 값이 있으면 전체 실패(닫힌 쪽).
 // - 같은 서버 주소는 페이지 안에서 10분 동안 한 번만 받는다(서버 응답 Cache-Control max-age=600과 같은 길이). 실패는 60초 동안 같은 실패로
 //   다시 쓰고 그 뒤 다시 받는다(최종 수정 D2).
@@ -11,7 +11,7 @@
 import { distKm } from './geo.js';
 import { isContractRecord } from './format.js';
 
-export const FORECAST_PARTS = 8;
+export const FORECAST_PARTS = 16;
 const REUSE_MS = 10 * 60 * 1000;
 const FAIL_KEEP_MS = 60 * 1000;
 const IDW_P = 2;
@@ -71,7 +71,7 @@ async function getJson(fetchFn, url) {
 }
 
 // fetchFn별·주소별로 한 번만 받는다(10분). 실패한 약속은 실패 시각부터 FAIL_KEEP_MS(60초) 같은 실패로 다시 쓰고 그 뒤 다시 받는다
-// (최종 수정 D2, Ruling 24: 예보는 서울 전체 하나라 실패 중 구·모드·③④를 바꿀 때마다 묶음 8개를 다시 받지 않게)
+// (최종 수정 D2, Ruling 24: 예보는 서울 전체 하나라 실패 중 구·모드·③④를 바꿀 때마다 묶음 16개를 다시 받지 않게)
 const memo = new WeakMap();
 function reuse(fetchFn, key, load) {
   if (!memo.has(fetchFn)) memo.set(fetchFn, new Map());
@@ -87,7 +87,7 @@ function reuse(fetchFn, key, load) {
 const okCell = (c) => c && isNum(c.mm) && c.mm >= 0;
 
 /**
- * 예보 묶음 8개를 동시에 받아 격자 32개로 합친다.
+ * 예보 묶음 16개를 동시에 받아 격자 32개로 합친다. 주소에 묶음 수 parts를 싣는다(Ruling 34: 8묶음 시절 브라우저 캐시 응답과 다른 주소).
  * @param {typeof fetch} fetchFn
  * @param {string} base 서버 주소('/api/forecast')
  * @param {{nx: number, ny: number, lat: number, lng: number}[]} coords web/data/kma_grids.json의 grids
@@ -97,7 +97,7 @@ const okCell = (c) => c && isNum(c.mm) && c.mm >= 0;
 export function fetchForecast(fetchFn = fetch, base = '/api/forecast', coords) {
   if (!Array.isArray(coords) || coords.length === 0) return Promise.reject(new ForecastError(REASON.noCoords));
   return reuse(fetchFn, base, async () => {
-    const parts = await Promise.all(Array.from({ length: FORECAST_PARTS }, (_, k) => getJson(fetchFn, `${base}?part=${k}`)));
+    const parts = await Promise.all(Array.from({ length: FORECAST_PARTS }, (_, k) => getJson(fetchFn, `${base}?parts=${FORECAST_PARTS}&part=${k}`)));
     const where = new Map(coords.map((c) => [gridKey(c), c]));
     const seen = new Set();
     const grids = [];

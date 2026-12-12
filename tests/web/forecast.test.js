@@ -1,5 +1,5 @@
 // 브라우저 예보 모듈(web/js/forecast.js) 시험. 서버(/api/forecast·/api/midterm)는 가짜 fetch로 대신한다.
-// 묶음 8개 중 하나라도 실패하면 전체 실패(Review Focus 1), 좌표 없는 격자는 거부(Ruling 1), 보간(IDW p = 2), 권고 단계, 강도 안내.
+// 묶음 16개 중 하나라도 실패하면 전체 실패(Review Focus 1), 좌표 없는 격자는 거부(Ruling 1), 보간(IDW p = 2), 권고 단계, 강도 안내.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,14 +32,15 @@ function fakeServer({ status = () => 200, body = (part) => serverPart(part) } = 
 }
 
 test('FORECAST_PARTS matches the server grid parts', () => {
-  assert.equal(FORECAST_PARTS, 8);
+  assert.equal(FORECAST_PARTS, 16);
   assert.equal(new Set(GRIDS.map((g) => g.part)).size, FORECAST_PARTS);
 });
 
 test('fetchForecast joins coordinates and returns all 32 grids', async () => {
   const { fetchFn, calls } = fakeServer();
   const fc = await fetchForecast(fetchFn, '/api/forecast', COORDS);
-  assert.deepEqual(calls.sort(), Array.from({ length: 8 }, (_, k) => `/api/forecast?part=${k}`).sort());
+  // Ruling 34: 주소에 묶음 수 parts를 싣는다(8묶음 시절 브라우저 캐시 응답 ?part=k와 다른 주소)
+  assert.deepEqual(calls.sort(), Array.from({ length: 16 }, (_, k) => `/api/forecast?parts=16&part=${k}`).sort());
   assert.equal(fc.base, '2026-12-07T05:00+09:00');
   assert.equal(fc.grids.length, 32);
   assert.equal(fc.unparsed, 1);
@@ -50,7 +51,7 @@ test('fetchForecast joins coordinates and returns all 32 grids', async () => {
 });
 
 test('partial failure fails whole', async () => {
-  const { fetchFn } = fakeServer({ status: (p) => (p === 5 ? 502 : 200) });
+  const { fetchFn } = fakeServer({ status: (p) => (p === 13 ? 502 : 200) });
   await assert.rejects(fetchForecast(fetchFn, '/api/forecast', COORDS), (e) => e instanceof ForecastError && e.reason === '기상청 응답 오류');
   const missing = fakeServer({ body: (p) => (p === 1 ? { ...serverPart(p), grids: serverPart(p).grids.slice(1) } : serverPart(p)) });
   await assert.rejects(fetchForecast(missing.fetchFn, '/api/forecast', COORDS), ForecastError);      // 격자 하나 빠짐
@@ -81,7 +82,7 @@ test('fetchForecast reuses the result in the page; a failure is kept for 60 s, t
   const { fetchFn, calls } = fakeServer();
   const a = await fetchForecast(fetchFn, '/api/forecast', COORDS);
   const b = await fetchForecast(fetchFn, '/api/forecast', COORDS);
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 16);
   assert.equal(a, b);
   let fail = true;
   const flaky = fakeServer({ status: () => (fail ? 502 : 200) });
@@ -89,11 +90,11 @@ test('fetchForecast reuses the result in the page; a failure is kept for 60 s, t
   fail = false;
   t.mock.timers.tick(59_000);
   await assert.rejects(fetchForecast(flaky.fetchFn, '/api/forecast', COORDS), (e) => e instanceof ForecastError && e.reason === '기상청 응답 오류');
-  assert.equal(flaky.calls.length, 8);                                                       // 60초 안: 같은 실패, 다시 받지 않음
+  assert.equal(flaky.calls.length, 16);                                                      // 60초 안: 같은 실패, 다시 받지 않음
   t.mock.timers.tick(2_000);
   const ok = await fetchForecast(flaky.fetchFn, '/api/forecast', COORDS);
   assert.equal(ok.grids.length, 32);
-  assert.equal(flaky.calls.length, 16);
+  assert.equal(flaky.calls.length, 32);
   // 중기예보도 같다
   const mid = { n: 0, fetchFn: async () => { mid.n += 1; return jsonRes({ error: '기상청 응답 오류', code: '22' }, 502); } };
   await assert.rejects(fetchMidterm(mid.fetchFn, '/api/midterm'));

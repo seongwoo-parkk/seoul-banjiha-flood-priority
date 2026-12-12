@@ -5,7 +5,7 @@ usage: py scripts\\course\\c15_kma_grids.py
 - 격자 변환 = 기상청 단기예보 격자(람베르트 정각원추도법) 공식. 상수: 지구 반지름 RE 6371.00877 km, 격자 간격 GRID 5.0 km,
   표준위도 SLAT1 30·SLAT2 60, 기준점 경도 OLON 126·위도 OLAT 38, 기준점 격자 XO 43·YO 136. 서울시청(37.5663, 126.9779) = (60, 127).
 - 서비스 구역 = web/data/cells/*.json 칸의 중심(ll = [위도, 경도]). 칸 중심이 하나라도 든 격자를 모두 쓴다(12-07 기준 32개).
-- 묶음: PARTS = 8. 격자를 (nx, ny) 오름차순으로 늘어놓고 앞에서부터 같은 수씩 나눈다(32개 → 4개씩). 예보 함수 한 번이
+- 묶음: PARTS = 16. 격자를 (nx, ny) 오름차순으로 늘어놓고 앞에서부터 같은 수씩 나눈다(32개 → 2개씩). 예보 함수 한 번이
   묶음 하나를 맡아 바깥 호출 수를 묶는다. 격자 수가 PARTS로 나누어떨어지지 않으면 파일을 쓰지 않고 종료 코드 1
   (묶음당 호출 상한을 다시 정해야 한다).
 - 출력(생성물, 손으로 고치지 않는다): functions/_lib/grids.js(GRIDS = [{ nx, ny, part }]),
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CELLS = ROOT / "web" / "data" / "cells"
 OUT_JS = ROOT / "functions" / "_lib" / "grids.js"
 OUT_JSON = ROOT / "web" / "data" / "kma_grids.json"
-PARTS = 8
+PARTS = 16                                                     # 배포 점검(Ruling 32): 요청 하나의 처리량을 줄이려고 8 → 16
 CONTRACT = "1.2"                                               # web/data 계약 판(floodrisk.course.export.CONTRACT와 같은 값)
 NOTE = ("생성물: scripts/course/c15_kma_grids.py가 만든다. 손으로 고치지 않는다. "
         "기상청 단기예보 5 km 격자 중심(위도·경도 소수 5자리), 서비스 100m 구역을 덮는 격자")

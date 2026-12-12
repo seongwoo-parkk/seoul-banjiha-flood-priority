@@ -1064,7 +1064,7 @@ test('rain resolver: reuse per gu and scenario, refetch on change, failures kept
   assert.equal(r.ready(fc24, '11380'), false);
   assert.equal(r.ready(P2025, '11380'), true);                                                 // 예보가 아닌 시나리오는 받을 것이 없다
   assert.deepEqual((await r.resolve(P2025, '11380', cells)).rain, P2025);
-  // 실패: 60초 동안은 같은 실패를 다시 쓰고(클릭마다 묶음 8개를 다시 받지 않음), 그 뒤 다시 받는다
+  // 실패: 60초 동안은 같은 실패를 다시 쓰고(클릭마다 묶음 16개를 다시 받지 않음), 그 뒤 다시 받는다
   let n = 0;
   const failing = createRainResolver({ ...src, forecast: async () => { n += 1; throw new ForecastError('기상청 응답 시간 초과'); } }, () => t);
   t = 0;
@@ -1085,7 +1085,7 @@ test('rain resolver: reuse per gu and scenario, refetch on change, failures kept
 });
 
 // 최종 수정 D2(Ruling 24, 기능 검토 M2): 받은 예보와 실패는 서울 전체 하나(시나리오 기준)로 기억하고 구별 계산만 따로 한다. 실패 중 구를 바꾸거나
-// ③↔④(다른 구)·앞으로 24시간↔일주일 내를 오가도 60초 동안은 묶음 8개를 다시 받지 않는다(시간 초과면 바꿀 때마다 약 9.7초 기다렸다)
+// ③↔④(다른 구)·앞으로 24시간↔일주일 내를 오가도 60초 동안은 묶음 16개를 다시 받지 않는다(시간 초과면 바꿀 때마다 약 9.7초 기다렸다)
 test('a forecast failure is shared by every gu and both forecast modes for 60 s, then fetched again', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 5_000_000 });
   const calls = [];
@@ -1096,16 +1096,16 @@ test('a forecast failure is shared by every gu and both forecast modes for 60 s,
   const r = createRainResolver(forecastSource({ loadForecastGrids: async () => COORDS }, fetchFn));
   const parts = () => calls.filter((u) => u.startsWith('/api/forecast')).length;
   const a = await r.resolve(FC24, '11380', realCells('11380'));
-  assert.deepEqual([a.failed, parts()], ['기상청 응답 시간 초과', 8]);
+  assert.deepEqual([a.failed, parts()], ['기상청 응답 시간 초과', 16]);
   for (const [rain, gu] of [[FC24, '11410'], [{ kind: 'forecast', mode: 'all' }, '11410'], [FC24, '11380'], [{ kind: 'forecast', mode: 'all' }, '11620']]) {
     const x = await r.resolve(rain, gu, realCells(gu));
     assert.equal(x.failed, '기상청 응답 시간 초과', gu);
   }
-  assert.equal(parts(), 8);                                                                     // 구·모드를 바꿔도 다시 받지 않음
+  assert.equal(parts(), 16);                                                                    // 구·모드를 바꿔도 다시 받지 않음
   assert.equal(calls.filter((u) => u.startsWith('/api/midterm')).length, 1);                     // 중기예보 실패도 60초 기억(일주일 내 두 번에 1회)
   t.mock.timers.tick(61_000);
   await r.resolve(FC24, '11500', realCells('11500'));
-  assert.equal(parts(), 16);                                                                    // 60초 뒤 다시 받는다
+  assert.equal(parts(), 32);                                                                    // 60초 뒤 다시 받는다
 });
 
 // 최종 수정 D1(Ruling 24, 기능 검토 M1): 그리기를 시작할 때 구나 강우 시나리오가 마지막 그림과 다르면(예보가 아니어도) 앞 그림의 알림·권고 상자·
