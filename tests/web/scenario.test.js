@@ -138,11 +138,13 @@ test('cellIdx and cellRainMm read rain.mmById for forecast and assumed forecast'
     assert.throws(() => cellRainMm(CELL, { ...base, mmById: new Map([[CELL.id, Infinity]]) }), RangeError);
   }
 });
+// 12-13 사용자 결정: 일주일 내(mode all) → "기상청 예보 앞으로 3일(4–7일은 비 올 가능성)". 브리프의 "강수확률"은 담당자 탭 금지어 "확률"에 걸려
+// 4–7일 뒤 상자와 같은 "비 올 가능성"으로 쓴다
 test('rainScenarioName for forecast and assumed forecast, with the issue label on real forecasts only', () => {
   assert.equal(rainScenarioName({ kind: 'forecast', mode: 'h24', baseLabel: '7일 5시 발표' }), '기상청 예보 앞으로 24시간 · 7일 5시 발표');
-  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'all', baseLabel: '7일 23시 발표' }), '기상청 예보 일주일 내 · 7일 23시 발표');
+  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'all', baseLabel: '7일 23시 발표' }), '기상청 예보 앞으로 3일(4–7일은 비 올 가능성) · 7일 23시 발표');
   assert.equal(rainScenarioName({ kind: 'forecast', mode: 'h24' }), '기상청 예보 앞으로 24시간');
-  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'all', baseLabel: null }), '기상청 예보 일주일 내');
+  assert.equal(rainScenarioName({ kind: 'forecast', mode: 'all', baseLabel: null }), '기상청 예보 앞으로 3일(4–7일은 비 올 가능성)');
   assert.equal(rainScenarioName({ kind: 'fxassume', mm: 40 }), '예보 가정(시연): 이틀 뒤 시간당 40mm');
   assert.equal(rainScenarioName({ kind: 'fxassume', mm: 60, baseLabel: '7일 5시 발표' }), '예보 가정(시연): 이틀 뒤 시간당 60mm');
   assert.throws(() => rainScenarioName({ kind: 'forecast', mode: 'h48' }), RangeError);

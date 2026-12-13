@@ -9,22 +9,38 @@ import {
 
 // 계획 Task 17 Step 1의 시험(F12: 보기 risk_seoul 폐지, 옛 구별 예보 u<mm>는 강우 미적용으로 연다, 기본 점검 범위 5%)
 const META = { gu: [{ gu_cd: '11380' }, { gu_cd: '11410' }], presets: [{ id: 'p2022' }, { id: 'p2025' }] };
+// 12-13 사용자 결정: 기본 강우 시나리오 = 기상청 예보 앞으로 3일(fcall). 해시에 rain이 없을 때만 쓰고, 읽지 못하는 rain 값은 전처럼 강우 미적용(none)
+const FCALL = { kind: 'forecast', mode: 'all' };
+const NONE = { kind: 'none' };
 test('empty hash -> defaults', () => assert.deepEqual(parseHash('', META), DEFAULT_STATE));
 test('canonical round trip', () => { const h = '#s3/gu=11380/rain=p2025/budget=10/view=risk_gu'; assert.equal(toHash(parseHash(h, META)), h); });
 test('views', () => { assert.equal(parseHash('#s3/view=risk_seoul', META).view, 'risk_gu'); assert.equal(parseHash('#s3/view=rain', META).view, 'rain'); });
 test('storm and legacy uniform parse', () => { assert.deepEqual(parseHash('#s3/rain=storm:37.64,126.915,90,3', META).rain, { kind: 'storm', center: [37.64, 126.915], peakMm: 90, radiusKm: 3 });
   assert.deepEqual(parseHash('#s3/rain=u60', META).rain, { kind: 'none' }); });
 // F6: s9가 절이 되어 없는 절 예시를 #s10으로, 기본 절을 s3으로 바꿨다. 화면 v3 Task 7: s10·s11이 절이 되어 없는 절 예시를 #s12로
+// 12-13: 깨진 rain 값은 기본(앞으로 3일)이 아니라 전처럼 강우 미적용으로 연다(링크에 있던 rain 값의 뜻을 바꾸지 않는다)
 test('broken values fall back', () => { const s = parseHash('#s12/gu=99999/budget=7/rain=storm:abc/view=zz', META);
-  assert.equal(s.section, 's3'); assert.equal(s.gu, null); assert.equal(s.budget, 0.05); assert.deepEqual(s.rain, DEFAULT_STATE.rain); assert.equal(s.view, 'risk_gu'); });
+  assert.equal(s.section, 's3'); assert.equal(s.gu, null); assert.equal(s.budget, 0.05); assert.deepEqual(s.rain, NONE); assert.equal(s.view, 'risk_gu'); });
 
-// F12 계획 Step 1의 시험
+// F12 계획 Step 1의 시험. 12-13: 기본 강우가 적용 안 함 → 기상청 예보 앞으로 3일로 바뀌었다. 해시 쓰기 규칙은 그대로(rain은 기본값이어도 늘 쓴다)
 const meta0 = META;
-test('default rain is none and round-trips as rain=none', () => {
-  assert.deepEqual(parseHash('', meta0).rain, { kind: 'none' });
-  assert.equal(toHash(DEFAULT_STATE), '#s3/rain=none/budget=5/view=risk_gu');
-  assert.deepEqual(parseHash('#s3/rain=none/budget=5/view=risk_gu', meta0), DEFAULT_STATE);
-  for (const h of ['#s3/gu=11380/rain=none/budget=10/view=risk_gu', '#s3/gu=11410/rain=none/budget=20/view=rain']) assert.equal(toHash(parseHash(h, meta0)), h);
+test('default rain is the 3-day forecast and is written as rain=fcall; rain=none links still open as none', () => {
+  assert.deepEqual(parseHash('', meta0).rain, FCALL);
+  assert.equal(toHash(DEFAULT_STATE), '#s3/rain=fcall/budget=5/view=risk_gu');
+  assert.deepEqual(parseHash('#s3/rain=fcall/budget=5/view=risk_gu', meta0), DEFAULT_STATE);
+  for (const h of ['#s3/gu=11380/rain=none/budget=10/view=risk_gu', '#s3/gu=11410/rain=none/budget=20/view=rain']) {
+    assert.deepEqual(parseHash(h, meta0).rain, NONE, h);
+    assert.equal(toHash(parseHash(h, meta0)), h);
+  }
+});
+// 12-13: rain이 없는 해시만 새 기본(앞으로 3일)으로 열고, 해시에 쓰면 rain=fcall이 붙는다. 링크에 이미 있는 rain 값은 읽을 수 있든 없든 전과 같은 뜻이다
+// (읽지 못하는 값·옛 구별 예보 u<mm> = 강우 미적용)
+test('a hash without rain opens the 3-day forecast; a rain value already in a link keeps its old meaning', () => {
+  for (const h of ['#s3', '#s3/gu=11380/budget=10/view=risk_gu', '#s4/gu=11410/budget=5/dong=1141055100/view=rain', '#s11']) assert.deepEqual(parseHash(h, META).rain, FCALL, h);
+  assert.equal(toHash(parseHash('#s3/gu=11380/budget=10/view=risk_gu', META)), '#s3/gu=11380/rain=fcall/budget=10/view=risk_gu');
+  const old = { none: NONE, p2025: { kind: 'preset', id: 'p2025' }, fc24: { kind: 'forecast', mode: 'h24' }, fx60: { kind: 'fxassume', mm: 60 },
+    u60: NONE, zz: NONE, 'storm:abc': NONE, p2030: NONE, '': NONE };
+  for (const [tok, rain] of Object.entries(old)) assert.deepEqual(parseHash(`#s3/gu=11380/rain=${tok}/budget=10/view=risk_gu`, META).rain, rain, tok);
 });
 test('legacy u<mm> opens as none', () => assert.deepEqual(parseHash('#s3/gu=11380/rain=u60/budget=10/view=risk_gu', meta0).rain, { kind: 'none' }));
 test('risk_seoul opens as risk_gu', () => assert.equal(parseHash('#s3/gu=11380/rain=p2025/budget=10/view=risk_seoul', meta0).view, 'risk_gu'));
@@ -34,18 +50,18 @@ test('cell param parses, round-trips, and rejects bad ids', () => {
   assert.equal(toHash(parseHash(h, meta0)), h);
   const both = '#s4/gu=11380/rain=p2022/budget=10/dong=1138065000/cell=945900_1954300/view=risk_gu'; // dong 다음 cell, 마지막 view
   assert.equal(toHash(parseHash(both, meta0)), both);
-  assert.equal(toHash(parseHash('#s3/cell=945900_1954300/dong=1138065000', meta0)), '#s3/rain=none/budget=5/dong=1138065000/cell=945900_1954300/view=risk_gu');
+  assert.equal(toHash(parseHash('#s3/cell=945900_1954300/dong=1138065000', meta0)), '#s3/rain=fcall/budget=5/dong=1138065000/cell=945900_1954300/view=risk_gu');
   for (const c of ['', 'abc', '945900_1954301', '945901_1954300', '945900-1954300', '945900_', '_1954300', '00_00x', ' 945900_1954300', '945900_1954300_1'])
     assert.equal(parseHash(`#s3/cell=${c}`, meta0).cell, null, c);
   assert.equal(parseHash('#s3', meta0).cell, null);
-  assert.equal(toHash({ ...DEFAULT_STATE, cell: null }), '#s3/rain=none/budget=5/view=risk_gu');
+  assert.equal(toHash({ ...DEFAULT_STATE, cell: null }), '#s3/rain=fcall/budget=5/view=risk_gu');
 });
 // 대상 구는 처음에 고르지 않은 상태(null)다. 사용자가 고르기 전에는 어느 구의 순위도 그리지 않는다(2026-12-06 사용자 요청)
 test('no gu is chosen until the user picks one; a null gu is left out of the hash', () => {
   assert.equal(DEFAULT_STATE.gu, null);
   for (const h of ['', '#s3', '#s3/gu=', '#s3/gu=99999', '#s3/gu=11380x', '#s4/dong=1138065000']) assert.equal(parseHash(h, meta0).gu, null, h);
-  assert.equal(toHash({ ...DEFAULT_STATE, gu: null }), '#s3/rain=none/budget=5/view=risk_gu');
-  assert.equal(toHash({ ...DEFAULT_STATE, gu: '11410' }), '#s3/gu=11410/rain=none/budget=5/view=risk_gu');
+  assert.equal(toHash({ ...DEFAULT_STATE, gu: null }), '#s3/rain=fcall/budget=5/view=risk_gu');
+  assert.equal(toHash({ ...DEFAULT_STATE, gu: '11410' }), '#s3/gu=11410/rain=fcall/budget=5/view=risk_gu');
   for (const h of ['#s3/rain=p2025/budget=10/view=risk_gu', '#s4/rain=none/budget=5/dong=1138065000/view=risk_gu']) assert.equal(toHash(parseHash(h, meta0)), h);
 });
 test('unknown rain tokens open as none', () => {
@@ -55,7 +71,7 @@ test('unknown rain tokens open as none', () => {
 test('toHash refuses the per-gu forecast input kind (not part of the hash any more)', () => {
   assert.throws(() => toHash({ ...DEFAULT_STATE, rain: { kind: 'gu', mmByGu: {}, defaultMm: 60 } }), RangeError);
 });
-// 예보 Task 4: 기상청 예보(fc24 = 앞으로 24시간, fcall = 일주일 내)와 예보 가정(시연)(fx40·fx60) 토큰 왕복
+// 예보 Task 4: 기상청 예보(fc24 = 앞으로 24시간, fcall = 앞으로 3일. 12-13 전 이름 "일주일 내")와 예보 가정(시연)(fx40·fx60) 토큰 왕복
 test('forecast and assumed forecast tokens round trip', () => {
   const want = { fc24: { kind: 'forecast', mode: 'h24' }, fcall: { kind: 'forecast', mode: 'all' }, fx40: { kind: 'fxassume', mm: 40 }, fx60: { kind: 'fxassume', mm: 60 } };
   for (const [tok, rain] of Object.entries(want)) {
@@ -82,7 +98,7 @@ test('resolveDataBase only on localhost', () => { assert.equal(resolveDataBase('
 // 추가 시험: 인터페이스 값, 왕복, 경계 처리
 test('views and default state follow the plan interface', () => {
   assert.deepEqual(VIEWS, ['risk_gu', 'rain']);
-  assert.deepEqual(DEFAULT_STATE, { section: 's3', gu: null, rain: { kind: 'none' }, budget: 0.05, dong: null, cell: null, view: 'risk_gu' });
+  assert.deepEqual(DEFAULT_STATE, { section: 's3', gu: null, rain: { kind: 'forecast', mode: 'all' }, budget: 0.05, dong: null, cell: null, view: 'risk_gu' });
 });
 test('full round trip with dong, storm, no rain and every budget', () => {
   for (const h of ['#s4/gu=11410/rain=storm:37.64,126.915,90,3/budget=20/dong=1141055100/view=risk_gu',
@@ -90,17 +106,21 @@ test('full round trip with dong, storm, no rain and every budget', () => {
     '#s6/gu=11380/rain=p2025/budget=10/view=risk_gu']) assert.equal(toHash(parseHash(h, META)), h);
 });
 test('budget percent maps to share', () => assert.deepEqual(['5', '10', '20'].map((b) => parseHash(`#s3/budget=${b}`, META).budget), [0.05, 0.1, 0.2]));
-test('unknown preset id falls back to default rain', () => assert.deepEqual(parseHash('#s3/rain=p2030', META).rain, DEFAULT_STATE.rain));
+// 12-13: 읽지 못하는 rain 값은 기본(앞으로 3일)이 아니라 전처럼 강우 미적용으로 연다
+test('unknown preset id falls back to no rain, as before the forecast default', () => {
+  assert.deepEqual(parseHash('#s3/rain=p2030', META).rain, NONE);
+  assert.notDeepEqual(NONE, DEFAULT_STATE.rain);
+});
 const HUGE = '1'.repeat(400); // 십진 표기지만 Number()가 Infinity가 되는 값
-test('missing or garbled storm fields fall back to default rain', () => {
+test('missing or garbled storm fields fall back to no rain', () => {
   for (const r of ['storm:', 'storm:37.64,126.915,90', 'storm:37.64,,90,3', 'storm:37.64,126.915,90,3,1', 'storm:NaN,126.9,90,3',
     'storm:Infinity,126.9,90,3', 'storm:37.6,126.9,abc,3', 'storm:1e3,126.9,90,3',
     `storm:${HUGE},126.9,90,3`, `storm:37.6,-${HUGE},90,3`, `storm:37.6,126.9,${HUGE},3`, `storm:37.6,126.9,90,${HUGE}`])
-    assert.deepEqual(parseHash(`#s3/rain=${r}`, META).rain, DEFAULT_STATE.rain, r.slice(0, 40));
+    assert.deepEqual(parseHash(`#s3/rain=${r}`, META).rain, NONE, r.slice(0, 40));
 });
-test('broken uniform rain falls back to default rain', () => {
+test('broken uniform rain falls back to no rain', () => {
   for (const r of ['u', 'uabc', 'u60mm', 'u 60', 'uNaN', `u${HUGE}`, `u-${HUGE}`])
-    assert.deepEqual(parseHash(`#s3/rain=${r}`, META).rain, DEFAULT_STATE.rain, r.slice(0, 40));
+    assert.deepEqual(parseHash(`#s3/rain=${r}`, META).rain, NONE, r.slice(0, 40));
 });
 // 범위로 잘라 값이 바뀌면 adjusted: true(판정 R56). 범위 안 값을 슬라이더 간격에만 맞춘 경우는 붙이지 않는다(R56 보완)
 test('storm peak and radius are clamped to the scenario ranges', () => {
@@ -142,7 +162,7 @@ test('dong must be a 10-digit code', () => {
 });
 test('percent-encoded hash is read, malformed encoding does not throw', () => {
   assert.deepEqual(parseHash('#s3/rain=storm%3A37.64%2C126.915%2C90%2C3', META).rain, { kind: 'storm', center: [37.64, 126.915], peakMm: 90, radiusKm: 3 });
-  assert.deepEqual(parseHash('#s3/gu=%E0%A4%A/rain=%/view=rain', META), { ...DEFAULT_STATE, section: 's3', view: 'rain' });
+  assert.deepEqual(parseHash('#s3/gu=%E0%A4%A/rain=%/view=rain', META), { ...DEFAULT_STATE, section: 's3', view: 'rain', rain: NONE }); // 깨진 rain 값 = 강우 미적용
   assert.equal(parseHash('#s3/cell=945900%5F1954300', META).cell, '945900_1954300');
 });
 test('stale or broken hashes always give a usable state without NaN', () => {
@@ -157,9 +177,14 @@ test('stale or broken hashes always give a usable state without NaN', () => {
     assert.ok(Object.values(s.rain).flat().every((v) => typeof v !== 'number' || Number.isFinite(v)), String(h));
   }
 });
-test('parseHash works without gu or preset lists in meta', () => assert.deepEqual(parseHash('#s3/gu=11410/rain=p2022', undefined), { ...DEFAULT_STATE, section: 's3' }));
-test('parsed state is a fresh object', () => { const s = parseHash('', META); s.rain.kind = 'preset'; s.gu = '11410';
-  assert.deepEqual(parseHash('', META), DEFAULT_STATE); assert.equal(DEFAULT_STATE.rain.kind, 'none'); });
+// 프리셋 목록이 없으면 p2022는 읽지 못하는 rain 값이라 강우 미적용(12-13: 기본 앞으로 3일이 아니다)
+test('parseHash works without gu or preset lists in meta', () => {
+  assert.deepEqual(parseHash('#s3/gu=11410/rain=p2022', undefined), { ...DEFAULT_STATE, section: 's3', rain: NONE });
+  assert.deepEqual(parseHash('#s3/gu=11410', undefined), { ...DEFAULT_STATE, section: 's3' });
+});
+test('parsed state is a fresh object', () => { const s = parseHash('', META); s.rain.kind = 'preset'; s.rain.mode = 'h24'; s.gu = '11410';
+  assert.deepEqual(parseHash('', META), DEFAULT_STATE); assert.equal(DEFAULT_STATE.rain.kind, 'forecast'); assert.equal(DEFAULT_STATE.rain.mode, 'all');
+  assert.ok(Object.isFrozen(DEFAULT_STATE.rain)); });
 test('toHash rounds the storm centre to 5 decimals and omits a null dong and cell', () => {
   const s = { ...DEFAULT_STATE, section: 's3', rain: { kind: 'storm', center: [37.6400012345, 126.91499999], peakMm: 85, radiusKm: 2.5 } };
   assert.equal(toHash(s), '#s3/rain=storm:37.64,126.915,85,2.5/budget=5/view=risk_gu');
@@ -209,7 +234,7 @@ test('#s11 opens the course tab; unknown sections open the default screen', () =
 test('#s11 hashes round trip with gu, rain and budget kept', () => {
   for (const h of ['#s11/rain=none/budget=5/view=risk_gu', '#s11/gu=11380/rain=p2025/budget=10/view=risk_gu',
     '#s11/gu=11410/rain=storm:37.64,126.915,90,3/budget=20/view=rain']) assert.equal(toHash(parseHash(h, meta)), h);
-  assert.equal(toHash({ ...DEFAULT_STATE, section: 's11' }), '#s11/rain=none/budget=5/view=risk_gu');
+  assert.equal(toHash({ ...DEFAULT_STATE, section: 's11' }), '#s11/rain=fcall/budget=5/view=risk_gu');
 });
 test('tabOf: s11 is the course tab, official and intro sections unchanged', () => {
   assert.equal(tabOf('s11'), 'course');

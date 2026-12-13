@@ -1,15 +1,14 @@
 // 화면 ③ 구역 상세 패널 순수 도우미(view_panel.js) 시험(F14).
 // 행 라벨·값의 정확한 글자(관할·점검 단계·구 내 순위·구역 조건·구역 강우·거주 현황·현장 확인·산정 근거), cell_info가 없을 때의
 // 대체(실패 한 줄·"{행정동} 일원" 제목), 침수흔적도 안(거리 0), 강우 시나리오 줄, 구 내 위치 백분위, 순위를 매기지 못한 그리기(F12 가드),
-// 구역 문안(report.zoneReport)을 본다. 화면 v3 Task 4: 소재지 꼬리표 줄(place), 지도 위 카드 자리(placeCard)와
-// initPanel의 카드 inline 자리(넓은 화면)·시트(좁은 화면, 비움)를 본다. 실제 DOM·Leaflet은 쓰지 않는다(fake_dom).
+// 구역 문안(report.zoneReport)을 본다. 화면 v3 Task 4: 소재지 꼬리표 줄(place)과 initPanel의 카드 inline 자리(넓은 화면: 오른쪽 칸 도킹,
+// 12-13 사용자 결정)·시트(좁은 화면, 비움)를 본다. 실제 DOM·Leaflet은 쓰지 않는다(fake_dom).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIELD_CHECKS, RANK_BASIS, zoneReport } from '../../web/js/report.js';
 import { percentileInGu } from '../../web/js/tiers.js';
 import {
-  panelModel, PANEL_BASIS, INFO_FAIL, NO_TIER_NOTICE, LABELS, SUB_LABELS, PANEL_BUTTONS, PLACE_TAGS, HOW_BUTTON, WHY_CALC_BUTTON, initPanel, placeCard,
-  panToFit,
+  panelModel, PANEL_BASIS, INFO_FAIL, NO_TIER_NOTICE, LABELS, SUB_LABELS, PANEL_BUTTONS, PLACE_TAGS, HOW_BUTTON, WHY_CALC_BUTTON, initPanel, DOCK_MAX_W,
 } from '../../web/js/view_panel.js';
 import { glossaryHtml } from '../../web/js/glossary.js';
 import { isFormalLine } from '../../web/js/view_evidence.js';
@@ -258,168 +257,161 @@ test('initPanel: a draw error after cell_info arrives goes to onError; a load fa
   assert.equal(failed.els.get('#zone-panel-place').hidden, true);
 });
 
-// 지도 위 구역 상세 카드 자리(화면 v3 Task 4, 지도 요소 안 px). 지도 800×540, 카드 360×300, 간격 12, 가장자리 여백 8
-const BOX = { w: 800, h: 540 };
-const CARD = { w: 360, h: 300 };
-
-test('placeCard: right of the zone, left at the right edge, clamped at the top and bottom, inside when the card is larger than the map', () => {
-  // 가운데: 구역 오른쪽에 간격 12, 세로는 구역 높이에 카드 가운데(270 − 150)
-  assert.deepEqual(placeCard({ x: 400, y: 270 }, CARD, BOX), { left: 412, top: 120 });
-  // 오른쪽 끝: 오른쪽에 두면 지도 밖(712 + 360 > 800 − 8)이라 구역 왼쪽(700 − 12 − 360)
-  assert.deepEqual(placeCard({ x: 700, y: 270 }, CARD, BOX), { left: 328, top: 120 });
-  // 위 끝: top 8
-  assert.deepEqual(placeCard({ x: 400, y: 20 }, CARD, BOX), { left: 412, top: 8 });
-  // 아래 끝: top = box.h − card.h − 8
-  assert.deepEqual(placeCard({ x: 400, y: 530 }, CARD, BOX), { left: 412, top: BOX.h - CARD.h - 8 });
-  // 카드가 지도보다 큼(card.h > box.h − 16): top 8, left는 지도 안
-  assert.deepEqual(placeCard({ x: 400, y: 270 }, { w: 360, h: 600 }, BOX), { left: 412, top: 8 });
-  // 카드가 지도보다 넓기까지 하면(양옆 모두 자리 없음) 아래 대체 배치: 최소 높이 120으로 줄이고 지도 안(구역을 피할 자리가 없는 작은 지도)
-  assert.deepEqual(placeCard({ x: 150, y: 100 }, { w: 360, h: 600 }, { w: 300, h: 200 }), { left: 8, top: 72, h: 120 });
-  // 구역이 지도 밖으로 옮겨졌어도 카드는 지도 안
-  assert.deepEqual(placeCard({ x: -50, y: 270 }, CARD, BOX), { left: 8, top: 120 });
-  // 구역 자리를 모르면(null) 오른쪽 위. 간격은 넷째 인자
-  assert.deepEqual(placeCard(null, CARD, BOX), { left: BOX.w - CARD.w - 8, top: 8 });
-  assert.deepEqual(placeCard({ x: 100, y: 270 }, CARD, BOX, 20), { left: 120, top: 120 });
+// 넓은 화면(901px 이상) 구역 카드 도킹(사용자 결정 12-13 "가로 해봐"): 카드는 지도 위가 아니라 오른쪽 칸(.s3-grid > .panel) 자리에 뜬다.
+// 카드 DOM은 지도 틀(.map-wrap) 안 그대로이고, inline left·top·width·max-height를 오른쪽 칸·지도·지도 틀의 화면 사각형 차이로 정한다.
+// 가짜 기하(화면 px): 지도 틀 왼쪽 위 (24, 300). 지도 802×542(테두리 1px, 안쪽 800×540)가 틀 맨 위. 오른쪽 칸 왼쪽 842(= 24 + 802 + 칸 사이 16)·폭 520
+// → 틀 안 자리 left 818, top 0, width 520, max-height 542(지도 높이). 사각형(rect)은 시험이 바꿀 수 있다(창 크기 변화)
+const rectEl = (rect) => ({
+  rect,
+  getBoundingClientRect() { const r = this.rect; return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height }; },
 });
-
-// 좁은 지도(창 폭 901–약 1090px: 지도 538px, 카드 280px)에서 구역 양옆 어디에도 카드가 들어가지 않으면(수정 1회차 Important 2)
-// 구역 아래·위 중 넓은 쪽에 구역 가로 가운데로 둔다. 카드가 그 자리보다 높으면 h(줄일 높이)를 함께 돌려준다. 카드가 구역을 덮지 않는다
-const NARROW_BOX = { w: 538, h: 538 };
-const NARROW_CARD = { w: 280, h: 376 };
-const covers = (p, card, pt, half = 0) => p.left < pt.x + half && pt.x - half < p.left + card.w && p.top < pt.y + half && pt.y - half < p.top + (p.h ?? card.h);
-
-test('placeCard fallback: neither side fits, so the card goes below or above the zone, shortened to the room, never over the zone', () => {
-  // 가운데: 오른쪽(281 + 280 > 530)·왼쪽(269 − 12 − 280 < 8) 모두 모자람 → 아래(자리 249 = 538 − 8 − 281, 위와 같으면 아래), 높이 249로 줄임
-  const mid = placeCard({ x: 269, y: 269 }, NARROW_CARD, NARROW_BOX);
-  assert.deepEqual(mid, { left: 129, top: 281, h: 249 });
-  // 위쪽 구역: 아래 자리(458)가 카드보다 넓어 줄이지 않는다
-  assert.deepEqual(placeCard({ x: 269, y: 60 }, NARROW_CARD, NARROW_BOX), { left: 129, top: 72 });
-  // 아래쪽 구역: 위(460)가 넓어 구역 위에 둔다(480 − 12 − 376)
-  assert.deepEqual(placeCard({ x: 269, y: 480 }, NARROW_CARD, NARROW_BOX), { left: 129, top: 92 });
-  // 가로는 지도 안으로 맞춘다(왼쪽 가장자리 쪽 구역)
-  assert.deepEqual(placeCard({ x: 250, y: 100 }, NARROW_CARD, NARROW_BOX), { left: 110, top: 112 });
-  // 왼쪽이 딱 맞으면(300 − 12 − 280 = 8) 옆 배치 그대로
-  assert.deepEqual(placeCard({ x: 300, y: 269 }, NARROW_CARD, NARROW_BOX), { left: 8, top: 81 });
-  // 이 지도의 모든 자리(10px 간격)에서 카드가 구역(반 폭 3px)을 덮지 않는다
-  for (let x = 0; x <= NARROW_BOX.w; x += 10) {
-    for (let y = 0; y <= NARROW_BOX.h; y += 10) {
-      const p = placeCard({ x, y }, NARROW_CARD, NARROW_BOX, 12 + 3);
-      assert.ok(!covers(p, NARROW_CARD, { x, y }, 3), JSON.stringify({ x, y, p }));
-    }
-  }
-});
-
-// 지도 800×540(테두리 1px, 지도 틀 안 왼쪽 위), 카드 360×300. 카드 inline left·top = 지도 테두리 1 + placeCard
 function cardDom(t) {
   const dom = fakeDom(t);
-  Object.assign(dom.root.querySelector('#map'), { clientWidth: 800, clientHeight: 540, clientLeft: 1, clientTop: 1, offsetLeft: 0, offsetTop: 0 });
+  Object.assign(dom.root.querySelector('#map'), { clientWidth: 800, clientHeight: 540, clientLeft: 1, clientTop: 1, offsetLeft: 0, offsetTop: 0 },
+    rectEl({ left: 24, top: 300, width: 802, height: 542 }));
+  Object.assign(dom.root.querySelector('.map-wrap'), rectEl({ left: 24, top: 300, width: 802, height: 600 }));
+  Object.assign(dom.root.querySelector('.s3-grid > .panel'), rectEl({ left: 842, top: 220, width: 520, height: 900 }));
   Object.assign(dom.root.querySelector('#zone-panel'), { offsetWidth: 360, offsetHeight: 300 });
   return { ...dom, card: dom.els.get('#zone-panel') };
 }
+const DOCK = ['818px', '0px', '520px', '542px'];
 const inline = (card) => [card.style.left ?? '', card.style.top ?? '', card.style.maxHeight ?? ''];
+const docked = (card) => [card.style.left ?? '', card.style.top ?? '', card.style.width ?? '', card.style.maxHeight ?? ''];
+// 창 resize 처리를 부를 수 있게 globalThis.addEventListener를 흉내 낸다(node에는 없다). 시험이 끝나면 되돌린다
+function windowListeners(t) {
+  const on = {};
+  const had = Object.hasOwn(globalThis, 'addEventListener');
+  const orig = globalThis.addEventListener;
+  globalThis.addEventListener = (type, fn) => { (on[type] ??= []).push(fn); };
+  t.after(() => { if (had) globalThis.addEventListener = orig; else delete globalThis.addEventListener; });
+  return on;
+}
 
-test('initPanel on a wide screen: the card sits next to the zone (inline left, top, max height 85% of the map) and follows map moves', async (t) => {
+test('initPanel on a wide screen docks the card onto the right column (column left, map top, column width up to 560px, map height) and marks #s3 zone-docked', async (t) => {
   const media = fakeMedia(t, false);
-  const { root, card } = cardDom(t);
+  const changes = [];
+  media.addEventListener = (type, fn) => { if (type === 'change') changes.push(fn); };
+  const { root, card, els } = cardDom(t);
   const errors = [];
-  const asked = [];
-  let at = { x: 400, y: 270 };
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => errors.push(e), (id) => { asked.push(id); return at; });
+  const pans = [];
+  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => errors.push(e), () => ({ x: 400, y: 270, r: 5 }),
+    (dx, dy) => pans.push([dx, dy]));
+  assert.equal(root.classList.contains('zone-docked'), false);
   panel.render(PANEL_ARGS);
   await settle();
   assert.deepEqual(errors, []);
   assert.equal(card.hidden, false);
-  assert.ok(asked.length > 0 && asked.every((id) => id === CELL.id), String(asked));
-  assert.deepEqual(inline(card), ['413px', '121px', '459px']);
-  // 지도를 옮기면(moveend·zoomend) reposition이 구역 자리를 다시 읽는다: 오른쪽 끝 → 구역 왼쪽, 아래 끝 → box.h − card.h − 8
-  at = { x: 700, y: 530 };
+  assert.deepEqual(docked(card), DOCK);
+  assert.equal(root.classList.contains('zone-docked'), true); // main.css가 오른쪽 칸 원래 내용을 감춘다
+  // 오른쪽 칸이 560px보다 넓으면 560px(왼쪽 정렬). 지도 위에 줄이 끼어 지도가 틀 안에서 30px 내려가면 top 30(지도 위 끝)
+  assert.equal(DOCK_MAX_W, 560);
+  els.get('.s3-grid > .panel').rect = { left: 1000, top: 220, width: 700, height: 900 };
+  els.get('#map').rect = { left: 24, top: 330, width: 802, height: 542 };
   panel.reposition();
-  assert.deepEqual(inline(card), ['329px', '233px', '459px']);
-  // 구역 자리를 모르면 오른쪽 위
-  at = null;
+  assert.deepEqual(docked(card), ['976px', '30px', '560px', '542px']);
+  // 소수 좌표: top은 반올림(0.6 → 1), 카드 아래 끝은 지도 아래 끝(틀 안 542.6)을 넘지 않게 내림 → max-height 542 − 1
+  els.get('#map').rect = { left: 24, top: 300.6, width: 802, height: 542 };
   panel.reposition();
-  assert.deepEqual(inline(card), ['433px', '9px', '459px']);
-  // 좁은 화면으로 바뀌면 inline 자리·높이를 비우고(main.css 아래 시트), 넓은 화면으로 돌아오면 다시 둔다
+  assert.deepEqual(docked(card), ['976px', '1px', '560px', '541px']);
+  // 900px 경계(matchMedia change): 좁아지면 시트(inline 자리·폭·높이 비움, 표지 뗌), 넓어지면 다시 도킹
+  assert.equal(changes.length, 1);
   media.matches = true;
-  panel.reposition();
-  assert.deepEqual(inline(card), ['', '', '']);
+  changes[0]({ matches: true });
+  assert.deepEqual(docked(card), ['', '', '', '']);
+  assert.equal(root.classList.contains('zone-docked'), false);
   media.matches = false;
-  panel.reposition();
-  assert.deepEqual(inline(card), ['433px', '9px', '459px']);
-  // 닫힌 카드는 옮기지 않는다
+  changes[0]({ matches: false });
+  assert.deepEqual(docked(card), ['976px', '1px', '560px', '541px']);
+  assert.equal(root.classList.contains('zone-docked'), true);
+  assert.deepEqual(pans, []); // 카드 자리 때문에 지도를 옮기지 않는다
+  // 닫히면(구 변경 = clear) 표지를 떼어 오른쪽 칸이 다시 보이고, 닫힌 카드는 다시 두지 않는다
   panel.clear();
-  at = { x: 400, y: 270 };
+  assert.equal(root.classList.contains('zone-docked'), false);
   panel.reposition();
-  assert.deepEqual(inline(card), ['433px', '9px', '459px']);
+  changes[0]({ matches: false });
+  assert.equal(root.classList.contains('zone-docked'), false);
 });
 
-// 지도 출처란(오른쪽 아래, 250×18)을 가리지 않는다: 카드가 출처란 폭에 걸치면 아래 한계를 출처란 높이만큼 올리고, 걸치지 않으면 그대로다
-test('initPanel keeps the map attribution visible: the card bottom stops above it only where they overlap', async (t) => {
+// 창 크기 변화(넓은 화면 안에서 폭 변경): 오른쪽 칸 폭·지도 높이가 바뀌면 열린 카드를 다시 도킹한다(지도 resize → moveend를 기다리지 않는다)
+test('initPanel re-docks the open card when the window is resized', async (t) => {
   fakeMedia(t, false);
-  const { root, card } = cardDom(t);
-  const attribution = { offsetWidth: 250, offsetHeight: 18 };
-  root.querySelector('#map').querySelector = (sel) => (sel === '.leaflet-control-attribution' ? attribution : null);
-  let at = { x: 400, y: 530 }; // 구역 오른쪽 412..772가 출처란 폭(550..800)에 걸친다
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at);
+  const on = windowListeners(t);
+  const { root, card, els } = cardDom(t);
+  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 400, y: 270 }));
   panel.render(PANEL_ARGS);
   await settle();
-  assert.deepEqual(inline(card), ['413px', `${1 + 540 - 18 - 300 - 8}px`, '459px']);
-  at = { x: 100, y: 530 }; // 112..472: 출처란 왼쪽이라 지도 아래 끝까지
-  panel.reposition();
-  assert.deepEqual(inline(card), ['113px', `${1 + 540 - 300 - 8}px`, '459px']);
+  assert.deepEqual(docked(card), DOCK);
+  els.get('.s3-grid > .panel').rect = { left: 700, top: 220, width: 400, height: 900 };
+  els.get('#map').rect = { left: 24, top: 300, width: 660, height: 600 };
+  assert.equal(on.resize?.length, 1);
+  on.resize[0]({});
+  assert.deepEqual(docked(card), ['676px', '0px', '400px', '600px']);
+  // 닫힌 카드는 다시 두지 않는다
+  panel.clear();
+  els.get('.s3-grid > .panel').rect = { left: 842, top: 220, width: 520, height: 900 };
+  on.resize[0]({});
+  assert.deepEqual(docked(card), ['676px', '0px', '400px', '600px']);
 });
 
-test('initPanel on a narrow map: the fallback card below the zone gets the shortened inline max height', async (t) => {
+// 닫기(✕·Esc)도 표지를 뗀다(오른쪽 칸이 다시 보인다)
+test('closing the docked card with ✕ or Esc removes zone-docked so the right column shows again', async (t) => {
   fakeMedia(t, false);
   const { root, card } = cardDom(t);
-  Object.assign(root.querySelector('#map'), { clientWidth: 538, clientHeight: 538 });
-  Object.assign(card, { offsetWidth: 280, offsetHeight: 376 });
-  initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 269, y: 269 })).render(PANEL_ARGS);
-  await settle();
-  assert.deepEqual(inline(card), ['130px', '282px', '249px']); // placeCard { left: 129, top: 281, h: 249 } + 테두리 1
-});
-
-// 지도 이동 중(수정 1회차 Important 4): move·zoom마다 follow로 다시 두되 크기는 다시 재지 않는다(이동 끝 reposition()에서 잰다).
-// 구역이 지도 밖으로 나가면 카드를 감추고(zp-away, 열린 상태·초점 그대로) 돌아오면 다시 보인다. 확대·축소 애니메이션 동안은 감춘다(zp-zooming)
-test('initPanel follows map moves without re-measuring, hides while the zone is off the map or the map is zooming', async (t) => {
-  fakeMedia(t, false);
-  const { root, card } = cardDom(t);
-  let at = { x: 400, y: 270 };
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at);
+  const handlers = {};
+  globalThis.document.addEventListener = (type, fn) => { (handlers[type] ??= []).push(fn); };
+  globalThis.document.querySelector = () => null;
+  const closeBtn = root.querySelector('#zone-close');
+  closeBtn.addEventListener = (type, fn) => { if (type === 'click') closeBtn.click = fn; };
+  const patches = [];
+  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), (p) => patches.push(p), (e) => { throw e; }, () => ({ x: 400, y: 270 }));
   panel.render(PANEL_ARGS);
   await settle();
-  assert.deepEqual(inline(card), ['413px', '121px', '459px']);
-  card.offsetHeight = 100; // 이동 중에는 재지 않는다: 앞서 잰 높이 300으로 둔다
-  at = { x: 300, y: 300 };
-  panel.reposition({ follow: true });
-  assert.deepEqual(inline(card), ['313px', '151px', '459px']);
-  // 구역이 지도 밖: 감추고 자리는 그대로
-  at = { x: -40, y: 300 };
-  panel.reposition({ follow: true });
-  assert.equal(card.classList.contains('zp-away'), true);
-  assert.equal(card.hidden, false);
-  assert.deepEqual(inline(card), ['313px', '151px', '459px']);
-  // 돌아오면 다시 보인다
-  at = { x: 100, y: 300 };
-  panel.reposition({ follow: true });
-  assert.equal(card.classList.contains('zp-away'), false);
-  assert.deepEqual(inline(card), ['113px', '151px', '459px']);
-  // 확대·축소 애니메이션 동안 감추고, 다음 이동(follow)·이동 끝(reposition)에서 다시 보인다
-  panel.reposition({ zooming: true });
-  assert.equal(card.classList.contains('zp-zooming'), true);
-  panel.reposition({ follow: true });
-  assert.equal(card.classList.contains('zp-zooming'), false);
-  // 이동 끝(reposition())은 다시 잰다: 높이 100 → top = 300 − 50 + 1
-  panel.reposition();
-  assert.deepEqual(inline(card), ['113px', '251px', '459px']);
-  // 닫으면 표지를 걷는다
-  at = { x: -40, y: 300 };
-  panel.reposition({ follow: true });
-  panel.clear();
-  assert.equal(card.classList.contains('zp-away'), false);
+  assert.equal(root.classList.contains('zone-docked'), true);
+  closeBtn.click();
+  assert.equal(card.hidden, true);
+  assert.equal(root.classList.contains('zone-docked'), false);
+  panel.render(PANEL_ARGS);
+  await settle();
+  assert.equal(root.classList.contains('zone-docked'), true);
+  for (const h of handlers.keydown ?? []) h({ key: 'Escape', defaultPrevented: false, preventDefault() {} });
+  assert.equal(card.hidden, true);
+  assert.equal(root.classList.contains('zone-docked'), false);
+  assert.deepEqual(patches, [{ cell: null }, { cell: null }]);
 });
 
-test('initPanel opening a zone outside the visible map pans the map to it instead of opening a hidden card', async (t) => {
+// 도킹한 카드는 지도 밖이라 지도 위 장애물(시나리오 표지·지도 위에 뜬 범례·로드뷰 작은 창)을 비킬 일도, 구역 옆으로 지도를 옮길 일(12-13 panToFit)도,
+// 구역이 지도 밖으로 끌려 나갔을 때 감출 일(zp-away)도 없다. 지도 이동·확대 뒤 다시 두기(reposition)와 같은 구역 다시 그리기(점검 범위·강우 변경)도 같다
+test('the docked card never pans the map or hides for its own place: zone under the roadview window, dragged off the map, unknown', async (t) => {
+  fakeMedia(t, false);
+  const { root, card } = cardDom(t);
+  const had = Object.hasOwn(globalThis, 'getComputedStyle');
+  const orig = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ position: 'absolute' });
+  t.after(() => { if (had) globalThis.getComputedStyle = orig; else delete globalThis.getComputedStyle; });
+  // 보이는 시나리오 표지(오른쪽 위)와 지도 위에 뜬 범례(왼쪽 아래)
+  Object.assign(root.querySelector('#s3-map-tag'), { hidden: false, offsetLeft: 591, offsetTop: 11, offsetWidth: 200, offsetHeight: 30 });
+  Object.assign(root.querySelector('#s3-legend'), { offsetLeft: 11, offsetTop: 331, offsetWidth: 250, offsetHeight: 200, children: [fakeElement('p')] });
+  let at = { x: 700, y: 320, r: 5 }; // 지도 오른쪽 아래 로드뷰 작은 창(470..790 × 220..420) 안
+  const pans = [];
+  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at, (dx, dy) => pans.push([dx, dy]));
+  panel.render(PANEL_ARGS);
+  await settle();
+  assert.deepEqual(docked(card), DOCK);
+  for (const p of [{ x: -40, y: 300 }, { x: 200, y: 270, r: 5 }, { x: 900, y: 600 }, null]) {
+    at = p;
+    panel.reposition();
+    assert.deepEqual(docked(card), DOCK, JSON.stringify(p));
+    panel.render(PANEL_ARGS);
+    await settle();
+    assert.deepEqual(docked(card), DOCK, JSON.stringify(p));
+    assert.equal(card.classList.contains('zp-away'), false, JSON.stringify(p));
+    assert.equal(card.hidden, false);
+  }
+  assert.deepEqual(pans, []);
+});
+
+// 여는 순간 구역이 지도 밖이면(목록에서 연 구역을 지도에서 옮겨 둔 경우) 지도를 옮겨 구역을 가운데로 가져온다(기존 동작). 카드는 어느 쪽이든 오른쪽 칸 자리
+test('initPanel opening a zone outside the visible map pans the map to put it in the middle; the card is docked either way', async (t) => {
   fakeMedia(t, false);
   const { root, card } = cardDom(t);
   let at = { x: 1200, y: -100 }; // 목록에서 연 구역이 지도를 옮긴 뒤 보이지 않는 곳
@@ -428,14 +420,14 @@ test('initPanel opening a zone outside the visible map pans the map to it instea
   initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at, panMap).render(PANEL_ARGS);
   await settle();
   assert.deepEqual(pans, [[800, -370]]); // 구역을 지도 가운데(400, 270)로
+  assert.deepEqual(docked(card), DOCK);
   assert.equal(card.classList.contains('zp-away'), false);
-  assert.deepEqual(inline(card), ['413px', '121px', '459px']);
-  // 지도를 옮기지 못해도(panMap 없음) 감춘 채 열지 않는다: 가장자리에 둔다
+  // 지도를 옮기지 못해도(panMap 없음) 카드는 오른쪽 칸 자리에 연다
   const still = cardDom(t);
   initPanel(still.root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 1200, y: -100 })).render(PANEL_ARGS);
   await settle();
+  assert.deepEqual(docked(still.card), DOCK);
   assert.equal(still.card.classList.contains('zp-away'), false);
-  assert.deepEqual(inline(still.card), ['433px', '9px', '459px']);
 });
 
 // 좁은 화면 시트(수정 1회차 Important 3): 열 때 지도 아래 끝을 시트 위로 올리되, 누른 구역이 화면 위로 나가지 않게(구역 가운데가 위에서 24px 이상) 덜 올린다.
@@ -538,55 +530,8 @@ test('initPanel on a wide screen with a hidden map (size 0): opens without an in
   initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 400, y: 270 })).render(PANEL_ARGS);
   await settle();
   assert.equal(els.get('#zone-panel').hidden, false);
-  assert.deepEqual(inline(els.get('#zone-panel')), ['', '', '']);
-});
-
-// 최종 검토 B6(12-07): 지도 위 카드는 오른쪽 위 시나리오 표지(#s3-map-tag)와 가상 강우 집중 중심 표지를 가리지 않는다(출처란처럼 비킨다).
-// 겹치면 같은 쪽에서 위아래로 비키고, 안 되면 구역 반대쪽, 그래도 안 되면 장애물 옆으로 옮긴다. 어느 자리도 지도 안·장애물 밖·구역 밖이 아니면
-// 원래 자리(가리는 편이 카드를 숨기는 것보다 낫다)
-test('placeCard steps around obstacles (scenario tag, storm handle) without covering the zone', () => {
-  const TAG = { x: 590, y: 10, w: 200, h: 30 }; // 지도 800×540 오른쪽 위 표지(오른쪽·위 10px)
-  // 위쪽 구역: 오른쪽 카드(412..772 × 8..308)가 표지에 걸친다 → 표지 아래(10 + 30 + 8)로 내린다
-  assert.deepEqual(placeCard({ x: 400, y: 20 }, CARD, BOX, 12, [TAG]), { left: 412, top: 48 });
-  // 걸치지 않으면 그대로
-  assert.deepEqual(placeCard({ x: 100, y: 270 }, CARD, BOX, 12, [TAG]), placeCard({ x: 100, y: 270 }, CARD, BOX));
-  assert.deepEqual(placeCard({ x: 400, y: 270 }, CARD, BOX, 12, []), { left: 412, top: 120 });
-  // 강우 중심 표지(구역 오른쪽 카드 안): 아래(257 + 300 > 532)·위(−108) 모두 자리가 없어 구역 왼쪽(400 − 12 − 360)에 둔다
-  const HANDLE = { x: 500, y: 200, w: 33, h: 49 };
-  assert.deepEqual(placeCard({ x: 400, y: 270 }, CARD, BOX, 12, [HANDLE]), { left: 28, top: 120 });
-  // 어느 자리도 안 되면 원래 자리
-  const WALL = { x: 0, y: 0, w: 800, h: 540 };
-  assert.deepEqual(placeCard({ x: 400, y: 270 }, CARD, BOX, 12, [WALL]), { left: 412, top: 120 });
-  // 이 지도의 모든 구역 자리(20px 간격)에서 표지를 피한 카드는 구역(반 폭 3px)을 덮지 않고 지도 안이다
-  for (let x = 0; x <= BOX.w; x += 20) {
-    for (let y = 0; y <= BOX.h; y += 20) {
-      const p = placeCard({ x, y }, CARD, BOX, 12 + 3, [TAG]);
-      assert.ok(!covers(p, CARD, { x, y }, 3), JSON.stringify({ x, y, p }));
-      assert.ok(p.left >= 8 && p.top >= 8 && p.left + CARD.w <= BOX.w - 8, JSON.stringify({ x, y, p }));
-    }
-  }
-});
-
-test('initPanel avoids the visible scenario tag (measured in the map frame) and the storm handle rects it is given', async (t) => {
-  fakeMedia(t, false);
-  const { root, card } = cardDom(t);
-  // 표지: 지도 틀 안 offset(지도 테두리 1px 포함) → 지도 안쪽 좌표 {590, 10, 200, 30}
-  Object.assign(root.querySelector('#s3-map-tag'), { hidden: false, offsetLeft: 591, offsetTop: 11, offsetWidth: 200, offsetHeight: 30 });
-  let at = { x: 400, y: 20 };
-  let handles = [];
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at, () => {}, () => handles);
-  panel.render(PANEL_ARGS);
-  await settle();
-  assert.deepEqual(inline(card), ['413px', '49px', '459px']);
-  // 표지가 숨으면(강우 시나리오 적용 안 함) 비키지 않는다
-  root.querySelector('#s3-map-tag').hidden = true;
-  panel.reposition();
-  assert.deepEqual(inline(card), ['413px', '9px', '459px']);
-  // 강우 중심 표지는 그릴 때마다 묻는다(지도 이동 중 follow에서도)
-  at = { x: 400, y: 270 };
-  handles = [{ x: 500, y: 200, w: 33, h: 49 }];
-  panel.reposition({ follow: true });
-  assert.deepEqual(inline(card), ['29px', '121px', '459px']);
+  assert.deepEqual(docked(els.get('#zone-panel')), ['', '', '', '']);
+  assert.equal(root.classList.contains('zone-docked'), false); // 재지 못하면 오른쪽 칸을 감추지 않는다(지도 resize → moveend에서 다시 둔다)
 });
 
 // 최종 검토 B6(12-07): 마우스로 연 카드의 제목에는 초점 테두리를 그리지 않는다(입력 칸처럼 보였다). 키보드로 열었을 때만 zp-kbd를 달아
@@ -609,13 +554,14 @@ test('the title focus ring shows only when the card was opened from the keyboard
   assert.equal(title.classList.contains('zp-kbd'), true);
 });
 
-// 최종 검토 A5(12-07): 감춘 카드(zp-away, 투명)는 Tab 순서에서 빠지고(초점이 카드 안에 있을 때만 보이게 남긴다), 강제 색 모드에서도 닫기 ✕가
-// 보이고(배경 대신 테두리 선), ⓘ 원의 글자 "i"는 화면 읽기 프로그램이 읽지 않는다(대체 글자 빈 값)
-test('main.css: hidden card leaves the tab order, close ✕ survives forced colors, the generated "i" is not read aloud', async () => {
+// 최종 검토 A5(12-07): 강제 색 모드에서도 닫기 ✕가 보이고(배경 대신 테두리 선), ⓘ 원의 글자 "i"는 화면 읽기 프로그램이 읽지 않는다(대체 글자 빈 값).
+// 도킹(12-13): 넓은 화면 카드는 지도 밖(오른쪽 칸 자리)이라 지도 이동·확대·축소 때 감추는 표지(zp-away·zp-zooming, A5의 Tab 순서 규칙 포함)가 없고,
+// 카드가 떠 있는 동안(#s3.zone-docked) 오른쪽 칸 원래 내용을 감춘다(visibility: 화면·Tab 순서·읽기 모두에서 빠진다)
+test('main.css: the docked card hides the right column content, close ✕ survives forced colors, the generated "i" is not read aloud', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../../web/css/main.css', import.meta.url), 'utf8');
-  assert.match(css, /\.zone-panel\.zp-away:not\(:focus-within\) \{ visibility: hidden; \}/);
-  assert.match(css, /\.zone-panel\.zp-away, \.zone-panel\.zp-zooming \{ opacity: 0; pointer-events: none; \}/);
+  assert.doesNotMatch(css, /zp-away|zp-zooming/);
+  assert.match(css, /@media \(min-width: 901px\) \{[^@]*#s3\.zone-docked \.s3-grid > \.panel \{ visibility: hidden; \}/);
   const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
   assert.ok(css.includes('@media (forced-colors: active)'));
   assert.match(forced, /\.zp-close::before, \.zp-close::after \{[^}]*background: none;[^}]*border-top: 2px solid currentColor;/);
@@ -686,6 +632,38 @@ test('basis row button "산정 방법 보기" opens the collapsed flow box, scro
   await settle();
   const btn = bare.els.get('#zone-panel-rows').children.at(-1).children[1].children[0];
   assert.doesNotThrow(() => btn.click());
+});
+
+// 도킹(12-13): 흐름도 상자(#s3-how)는 오른쪽 칸 안이라 카드가 오른쪽 칸 자리에 떠 있는 동안 감춰져 있다(zone-docked). 그때 "산정 방법 보기"는
+// 카드를 닫아(로드뷰 창도 함께, 상태에서 구역을 뺌) 오른쪽 칸을 다시 보이게 한 뒤 상자를 열고 요약 줄로 초점을 옮긴다(감춘 상자에 초점을 줄 수 없다)
+test('"산정 방법 보기" on the docked card closes the card so the flow box in the right column shows, then opens it and focuses its summary', async (t) => {
+  fakeMedia(t, false);
+  const { root, els, card } = cardDom(t);
+  globalThis.document.createElement = (tag) => {
+    const e = fakeElement(tag);
+    e.listeners = {};
+    e.addEventListener = (type, fn) => { e.listeners[type] = fn; };
+    return e;
+  };
+  const how = root.querySelector('#s3-how');
+  const summary = fakeElement('summary');
+  const calls = [];
+  summary.focus = (o) => calls.push(['focus', o, root.classList.contains('zone-docked'), card.hidden]);
+  Object.assign(how, { open: false, querySelector: (sel) => (sel === 'summary' ? summary : null), scrollIntoView: (o) => calls.push(['scroll', o]) });
+  const patches = [];
+  let hidden = 0;
+  initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), (p) => patches.push(p), (e) => { throw e; }, () => ({ x: 400, y: 270 }), () => {},
+    () => { hidden += 1; }).render(PANEL_ARGS);
+  await settle();
+  assert.equal(root.classList.contains('zone-docked'), true);
+  const basis = els.get('#zone-panel-rows').children.find((r) => r.attrs['data-panel-row'] === LABELS.basis);
+  basis.children[1].children.find((c) => c.tagName === 'BUTTON').listeners.click();
+  assert.equal(card.hidden, true);
+  assert.equal(root.classList.contains('zone-docked'), false);
+  assert.equal(hidden, 1); // 로드뷰 창도 함께 닫힌다(onHide)
+  assert.deepEqual(patches, [{ cell: null }]);
+  assert.equal(how.open, true);
+  assert.deepEqual(calls, [['scroll', { block: 'nearest' }], ['focus', { preventScroll: true }, false, true]]); // 초점은 칸이 다시 보인 뒤
 });
 
 // 로드뷰 Task 5a(Fable 4회차 N3): 모든 폭(넓은 화면 카드·좁은 화면 시트)에서 카드 단추 줄(#zone-street)에 거리 사진 링크 2개(카카오 로드뷰·구글
@@ -801,101 +779,6 @@ test('no color basis row without why (old data or failed load), without info, wi
     assert.equal(m.why, null, name);
     if (m.report) assert.ok(!m.report.includes('색 근거'), name);
   }
-});
-
-test('placeCard steps around the floating legend card (bottom left) as a soft obstacle, or keeps the original spot when nothing fits', () => {
-  const LEGEND = { x: 10, y: 330, w: 250, h: 200 }; // 지도 800×540 왼쪽 아래 범례 카드
-  // 구역 오른쪽 카드(112..472 × 232..532)가 범례에 걸친다 → 범례 위(330 − 8 − 300)로 올린다
-  const p = placeCard({ x: 100, y: 400 }, CARD, BOX, 12, [], [LEGEND]);
-  assert.deepEqual(p, { left: 112, top: 22 });
-  assert.ok(p.top + CARD.h <= LEGEND.y || p.left >= LEGEND.x + LEGEND.w, JSON.stringify(p));
-  assert.deepEqual(p, placeCard({ x: 100, y: 400 }, CARD, BOX, 12, [LEGEND])); // 비킬 수 있으면 단단한 장애물과 같은 자리
-  // 걸치지 않으면 그대로
-  assert.deepEqual(placeCard({ x: 400, y: 120 }, CARD, BOX, 12, [], [LEGEND]), placeCard({ x: 400, y: 120 }, CARD, BOX));
-  // 띠 범례(아래 끝 전폭): 카드를 띠 위로
-  const STRIP = { x: 10, y: 470, w: 710, h: 44 };
-  const q = placeCard({ x: 400, y: 450 }, CARD, BOX, 12, [], [STRIP]);
-  assert.ok(q.top + CARD.h <= STRIP.y, JSON.stringify(q));
-  // 자리가 없으면 원래 자리(view_panel.js 기존 동작)
-  assert.deepEqual(placeCard({ x: 100, y: 400 }, CARD, BOX, 12, [], [{ x: 0, y: 0, w: 800, h: 540 }]), placeCard({ x: 100, y: 400 }, CARD, BOX));
-});
-
-// 검토 Important 1: 큰 범례를 비킬 수 없을 때 원래 자리로 돌아가 시나리오 표지를 덮으면 안 된다. 범례는 무른 장애물이라 모든 장애물을 비키는 자리가
-// 없으면 범례를 빼고(단단한 장애물 = 표지·강우 중심 표지·로드뷰 작은 창만) 다시 찾는다(Review Focus 3 규칙: 기하가 허락하면 범례를 비킨다).
-// 기하는 1536×864 실측(지도 872×538, 카드 369×457, 표지 310×30, 범례 카드 250×287·띠 782×48)
-test('placeCard keeps clear of the scenario tag when the legend cannot be avoided (the legend is a soft obstacle)', () => {
-  const box = { w: 872, h: 538 };
-  const card = { w: 369, h: 457 };
-  const TAG = { x: 553, y: 10, w: 310, h: 30 };
-  const LEGEND = { x: 10, y: 241, w: 250, h: 287 };
-  const STRIP = { x: 10, y: 464, w: 782, h: 48 };
-  const hitOf = (q, o) => q.left < o.x + o.w && o.x < q.left + card.w && q.top < o.y + o.h && o.y < q.top + (q.h ?? card.h);
-  for (const [pt, legend] of [[{ x: 600, y: 150 }, LEGEND], [{ x: 300, y: 100 }, STRIP], [{ x: 650, y: 300 }, STRIP]]) {
-    const tagOnly = placeCard(pt, card, box, 12, [TAG]);
-    const soft = placeCard(pt, card, box, 12, [TAG], [legend]);
-    assert.deepEqual(soft, tagOnly, JSON.stringify(pt));
-    assert.ok(!hitOf(soft, TAG), JSON.stringify({ pt, soft }));
-  }
-  // 같은 자리에서 범례를 단단한 장애물로 주면(고치기 전) 원래 자리로 돌아가 표지를 덮는다(이 시험이 잡는 경우)
-  const hard = placeCard({ x: 600, y: 150 }, card, box, 12, [TAG, LEGEND]);
-  assert.deepEqual(hard, { left: 219, top: 8 });
-  assert.ok(hitOf(hard, TAG));
-  assert.deepEqual(placeCard({ x: 600, y: 150 }, card, box, 12, [TAG], [LEGEND]), { left: 219, top: 48 });
-  // 둘 다 비킬 수 있으면 둘 다 비킨다(범례 오른쪽)
-  const both = placeCard({ x: 100, y: 400 }, card, box, 12, [TAG], [LEGEND]);
-  assert.deepEqual(both, { left: 268, top: 73 });
-  assert.ok(!hitOf(both, TAG) && !hitOf(both, LEGEND));
-  // 이 지도의 모든 구역 자리(20px 간격)에서 표지를 덮지 않고, 범례를 덮는 것은 표지만 비키는 자리도 범례를 피할 수 없을 때뿐이다
-  for (let x = 0; x <= box.w; x += 20) {
-    for (let y = 0; y <= box.h; y += 20) {
-      const q = placeCard({ x, y }, card, box, 12 + 3, [TAG], [LEGEND]);
-      assert.ok(!hitOf(q, TAG) || hitOf(placeCard({ x, y }, card, box, 12 + 3, [TAG]), TAG), JSON.stringify({ x, y, q }));
-    }
-  }
-});
-
-test('initPanel adds the legend card to the obstacles only while it floats over the map (position absolute, not empty)', async (t) => {
-  fakeMedia(t, false);
-  const { root, card } = cardDom(t);
-  let position = 'absolute';
-  const had = Object.hasOwn(globalThis, 'getComputedStyle');
-  const orig = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = (e) => ({ position: e === root.querySelector('#s3-legend') ? position : 'static' });
-  t.after(() => { if (had) globalThis.getComputedStyle = orig; else delete globalThis.getComputedStyle; });
-  // 범례: 지도 틀 안 offset(지도 테두리 1px 포함) → 지도 안쪽 좌표 {10, 330, 250, 200}
-  Object.assign(root.querySelector('#s3-legend'), { offsetLeft: 11, offsetTop: 331, offsetWidth: 250, offsetHeight: 200, children: [fakeElement('p')] });
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 100, y: 400 }));
-  panel.render(PANEL_ARGS);
-  await settle();
-  assert.deepEqual(inline(card), ['113px', '23px', '459px']);
-  // 지도 아래 카드(legend-below, position static)면 비키지 않는다
-  position = 'static';
-  panel.reposition();
-  assert.deepEqual(inline(card), ['113px', '233px', '459px']);
-  // 비어 있는 범례(구를 고르기 전·받기 실패)도 비키지 않는다
-  position = 'absolute';
-  root.querySelector('#s3-legend').children = [];
-  panel.reposition();
-  assert.deepEqual(inline(card), ['113px', '233px', '459px']);
-});
-
-// 검토 Important 1: 시나리오 표지가 보이고 범례를 비킬 수 없으면 범례는 덮어도 표지는 비킨다(고치기 전에는 원래 자리 top 8로 돌아가 표지를 덮었다)
-test('initPanel: with the scenario tag shown and a floating legend that cannot be avoided, the card still clears the tag', async (t) => {
-  fakeMedia(t, false);
-  const { root, card } = cardDom(t);
-  const had = Object.hasOwn(globalThis, 'getComputedStyle');
-  const orig = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = () => ({ position: 'absolute' });
-  t.after(() => { if (had) globalThis.getComputedStyle = orig; else delete globalThis.getComputedStyle; });
-  // 표지 {590, 10, 200, 30}, 범례 {10, 200, 780, 330}(지도 안쪽 좌표, 지도 테두리 1px)
-  Object.assign(root.querySelector('#s3-map-tag'), { hidden: false, offsetLeft: 591, offsetTop: 11, offsetWidth: 200, offsetHeight: 30 });
-  Object.assign(root.querySelector('#s3-legend'), { offsetLeft: 11, offsetTop: 201, offsetWidth: 780, offsetHeight: 330, children: [fakeElement('p')] });
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 400, y: 20 }));
-  panel.render(PANEL_ARGS);
-  await settle();
-  // 표지 아래(10 + 30 + 8): 범례와는 겹치지만 표지는 덮지 않는다. 범례를 단단한 장애물로 쓰면 원래 자리 {412, 8}(표지 덮음)
-  assert.deepEqual(inline(card), ['413px', '49px', '459px']);
-  assert.deepEqual(placeCard({ x: 400, y: 20 }, CARD, BOX, 12, [{ x: 590, y: 10, w: 200, h: 30 }, { x: 10, y: 200, w: 780, h: 330 }]), { left: 412, top: 8 });
 });
 
 test('rain share from the rank values the map used: forecast shown but not ranked (under 10mm) → ×1 row, share 0; preset → the share bar', async (t) => {
@@ -1072,7 +955,7 @@ test('Esc order: an open glossary dialog first, then the card and the roadview w
   const patches = [];
   let hidden = 0;
   const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), (p) => patches.push(p), (e) => { throw e; },
-    () => null, () => {}, () => [], () => { hidden += 1; });
+    () => null, () => {}, () => { hidden += 1; });
   panel.render(PANEL_ARGS);
   await settle();
   assert.equal(hidden, 0); // 구역을 연 그리기는 숨기지 않는다
@@ -1095,81 +978,12 @@ test('Esc order: an open glossary dialog first, then the card and the roadview w
   assert.equal(hidden, 3);
 });
 
-// Review Focus 3 규칙(Ruling 26, 검토 Important 1): 자리 우선순위 = 단단한 장애물(시나리오 표지·강우 중심 표지·로드뷰 작은 창) > 범례(무른 장애물).
-// 카드는 기하가 허락하면 늘 범례를 비킨다. 작은 창이 열려 있고 범례와 창을 함께 비킬 자리가 없으면 범례는 덮어도 되고 창은 덮지 않는다
-// (창까지 피할 수 없으면 원래 자리이고, 그때는 창이 카드 위다: main.css z-index). 이 규칙 때문에 지도를 따로 옮기지 않는다.
-// (최종 감사 12-13: placeCard는 그대로다. 그리기 때 단단한 장애물을 비킬 자리가 없을 때만 initPanel이 지도를 가로로 옮긴다 — 맨 아래 panToFit 시험.
-// 범례 때문에는 여전히 옮기지 않는다)
-// 기하 = 1536×864 실측(지도 872×538, 카드 369×457, 표지 310×30, 범례 카드 250×287) + 작은 창(오른쪽 10·아래 120, 320×200)
-test('Review Focus 3 with the roadview window open: hard obstacles (tag, small window) first, the legend whenever geometry allows, legend coverage only when both cannot be avoided', () => {
-  const box = { w: 872, h: 538 };
-  const card = { w: 369, h: 457 };
-  const TAG = { x: 553, y: 10, w: 310, h: 30 };
-  const RV = { x: 542, y: 218, w: 320, h: 200 };
-  const LEGEND = { x: 10, y: 241, w: 250, h: 287 };
-  const hitOf = (q, o) => q.left < o.x + o.w && o.x < q.left + card.w && q.top < o.y + o.h && o.y < q.top + (q.h ?? card.h);
-  // 창 왼쪽 가운데 구역: 표지·창·범례를 모두 비킬 자리가 없다 → 범례는 덮고(구역 왼쪽) 창·표지는 비킨다
-  const q = placeCard({ x: 450, y: 300 }, card, box, 12, [TAG, RV], [LEGEND]);
-  assert.deepEqual(q, { left: 69, top: 71.5 });
-  assert.ok(hitOf(q, LEGEND) && !hitOf(q, RV) && !hitOf(q, TAG), JSON.stringify(q));
-  // 모든 구역 자리(20px 간격): 창은 단단한 장애물만으로도 피할 수 없을 때만 덮이고, 범례는 셋 다 비킬 자리가 없을 때만 덮인다
-  for (let x = 0; x <= box.w; x += 20) {
-    for (let y = 0; y <= box.h; y += 20) {
-      const pt = { x, y };
-      const got = placeCard(pt, card, box, 12 + 3, [TAG, RV], [LEGEND]);
-      assert.ok(!hitOf(got, RV) || hitOf(placeCard(pt, card, box, 12 + 3, [TAG, RV]), RV), JSON.stringify({ pt, got }));
-      assert.ok(!hitOf(got, TAG) || hitOf(placeCard(pt, card, box, 12 + 3, [TAG, RV]), TAG), JSON.stringify({ pt, got }));
-      const all = placeCard(pt, card, box, 12 + 3, [TAG, RV, LEGEND]);
-      if (![TAG, RV, LEGEND].some((o) => hitOf(all, o))) assert.ok(!hitOf(got, LEGEND), JSON.stringify({ pt, got }));
-    }
-  }
-});
-
-// Ruling 24 개정: 크게 보기 로드뷰 창은 무른 장애물이다. 무른 장애물은 앞 순서가 우선이라(크게 보기 창 → 범례) 둘을 함께 비킬 수 없으면 범례를 먼저
-// 놓고 창을 비킨다. 그래도 안 되면 단단한 장애물만 비키고, 창과 겹치면 창이 카드 위다(main.css)
-test('placeCard soft obstacles in order: the enlarged roadview window is kept before the legend', () => {
-  const BIG = { x: 390, y: 150, w: 400, h: 270 }; // 지도 800×540의 50%(오른쪽 10, 아래 120)
-  const LEGEND = { x: 10, y: 330, w: 250, h: 200 };
-  const hit = (p, o) => p.left < o.x + o.w && o.x < p.left + CARD.w && p.top < o.y + o.h && o.y < p.top + (p.h ?? CARD.h);
-  // 창 바로 왼쪽 아래 구역: 오른쪽은 창, 왼쪽은 범례. 둘 다 비킬 자리는 없고 창만 비키는 자리(구역 왼쪽)는 있다 → 범례를 덮고 창을 비킨다
-  const p = placeCard({ x: 380, y: 400 }, CARD, BOX, 12, [], [BIG, LEGEND]);
-  assert.deepEqual(p, { left: 8, top: 232 });
-  assert.ok(!hit(p, BIG) && hit(p, LEGEND));
-  // 둘 다 비킬 수 있으면 둘 다 비킨다
-  const q = placeCard({ x: 380, y: 100 }, CARD, BOX, 12, [], [BIG, LEGEND]);
-  assert.ok(!hit(q, BIG) && !hit(q, LEGEND), JSON.stringify(q));
-  // 무른 장애물이 하나면 고치기 전과 같다(범례만)
-  assert.deepEqual(placeCard({ x: 100, y: 400 }, CARD, BOX, 12, [], [LEGEND]), { left: 112, top: 22 });
-});
-
-// obstaclesOf가 주는 사각형 중 soft: true(크게 보기 로드뷰 창)는 무른 장애물로, 나머지(강우 중심 표지·작은 로드뷰 창)는 단단한 장애물로 쓴다
-test('initPanel: obstaclesOf rects flagged soft are soft obstacles (the enlarged roadview window), the rest stay hard', async (t) => {
+// 로드뷰 작은 창(Task 5b)은 지도 오른쪽 아래 그대로다(도킹 12-13). 도킹한 카드는 지도 밖이라 창과 겹치지 않아 창을 열고 닫아도(✕) 카드 자리가 그대로이고,
+// 고른 구역이 창 아래면 지도를 옮기는 것은 로드뷰 쪽(avoid, 기존 동작)뿐이다. ✕는 창만 닫고 카드는 열린 채(초점 동작 그대로).
+// 실제 initPanel + initRoadview를 잇는다(view_scenario와 같은 연결). 고치기 전(지도 위 카드): 카드 inline 폭이 없고 자리는 구역 옆이었다
+test('roadview small window with the docked card: the window still pans a zone out from under it, the card keeps its right-column spot, ✕ closes only the window', async (t) => {
   fakeMedia(t, false);
   const { root, card } = cardDom(t);
-  const HANDLE = { x: 500, y: 200, w: 33, h: 49 };
-  let extra = [HANDLE, { x: 0, y: 0, w: 800, h: 540, soft: true }];
-  const panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => ({ x: 400, y: 270 }), () => {}, () => extra);
-  panel.render(PANEL_ARGS);
-  await settle();
-  // 지도 전체를 덮는 무른 장애물은 비킬 수 없어 빼고, 단단한 강우 중심 표지는 비킨다(구역 왼쪽 {28, 120}, 지도 테두리 1px)
-  assert.deepEqual(inline(card), ['29px', '121px', '459px']);
-  // 같은 사각형이 단단하면 비킬 자리가 없어 원래 자리
-  extra = [HANDLE, { x: 0, y: 0, w: 800, h: 540 }];
-  panel.reposition();
-  assert.deepEqual(inline(card), ['413px', '121px', '459px']);
-});
-
-// Task 7 발견(Ruling 33, Review Focus 3 우선): 작은 로드뷰 창(단단한 장애물) 때문에 카드가 범례(무른 장애물)를 덮던 자리에서 ✕로 창을 닫으면
-// 카드를 다시 두어 범례를 비킨다(카드는 열린 채, 초점 동작 그대로). 실제 initPanel + initRoadview를 잇는다(view_scenario와 같은 연결)
-test('Task 7: the small roadview window forces the card onto the legend; ✕ closes the window and re-places the open card off the legend', async (t) => {
-  fakeMedia(t, false);
-  const { root, card } = cardDom(t);
-  const had = Object.hasOwn(globalThis, 'getComputedStyle');
-  const orig = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = (e) => ({ position: e === root.querySelector('#s3-legend') ? 'absolute' : 'static' });
-  t.after(() => { if (had) globalThis.getComputedStyle = orig; else delete globalThis.getComputedStyle; });
-  // 범례 {10, 330, 250, 200}(지도 안쪽 좌표, 지도 테두리 1px), 로드뷰 작은 창 {470, 220, 320, 200}(오른쪽 10·아래 120)
-  Object.assign(root.querySelector('#s3-legend'), { offsetLeft: 11, offsetTop: 331, offsetWidth: 250, offsetHeight: 200, children: [fakeElement('p')] });
   const button = () => {
     const b = fakeElement('button');
     b.listeners = {};
@@ -1181,128 +995,55 @@ test('Task 7: the small roadview window forces the card onto the legend; ✕ clo
   const box = fakeElement('div');
   box.querySelector = (sel) => parts[sel] ?? null;
   box.hidden = true;
-  Object.assign(box, { offsetLeft: 470, offsetTop: 220, offsetWidth: 320, offsetHeight: 200 });
-  const at = { x: 400, y: 400 }; // 창 왼쪽 아래 구역
+  Object.assign(box, { offsetLeft: 470, offsetTop: 220, offsetWidth: 320, offsetHeight: 200 }); // 작은 창 {470, 220, 320, 200}(오른쪽 10·아래 120)
+  let at = { x: 600, y: 300, r: 3 }; // 창 안 구역
+  const pans = [];
+  const panMap = (dx, dy) => { pans.push([dx, dy]); at = { ...at, x: at.x - dx, y: at.y - dy }; };
   let focused = 0;
   let panel = null;
-  const rv = initRoadview(box, { anchorOf: () => at, onLayout: () => panel?.reposition(), onClosed: () => { focused += 1; } });
-  panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at, () => {}, () => rv.obstacles(),
-    () => rv.sync(null));
-  rv.sync(CELL);
+  const rv = initRoadview(box, { anchorOf: () => at, panMap, onLayout: () => panel?.reposition(), onClosed: () => { focused += 1; } });
+  panel = initPanel(root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => at, panMap, () => rv.sync(null));
   panel.render(PANEL_ARGS);
   await settle();
-  // 창이 열려 있으면 구역 오른쪽은 창, 범례와 창을 함께 비킬 자리가 없어 범례를 덮는다(구역 왼쪽 {28, 232}, Ruling 26)
-  assert.deepEqual(inline(card), ['29px', '233px', '459px']);
+  rv.sync(CELL); // view_scenario: panel.render 바로 뒤
+  assert.equal(box.hidden, false);
+  assert.deepEqual(pans, [[0, 91]]); // 로드뷰 쪽 비키기만(여백 = 반 폭 3 + 8: 왼쪽 141 vs 위 91 → 위)
+  assert.deepEqual(docked(card), DOCK);
   parts['.rv-close'].click();
   assert.equal(box.hidden, true);
   assert.equal(card.hidden, false); // 카드는 열린 채
   assert.equal(focused, 1); // 초점 동작 그대로(카드 제목으로)
-  // 창이 빠졌으니 다시 두어 범례를 비킨다(구역 오른쪽 {412, 232}: 범례 x 10–260과 겹치지 않음). 고치기 전: ['29px', '233px', …] 그대로
-  assert.deepEqual(inline(card), ['413px', '233px', '459px']);
+  assert.deepEqual(docked(card), DOCK);
+  assert.equal(root.classList.contains('zone-docked'), true);
+  assert.deepEqual(pans, [[0, 91]]);
 });
 
-// 로드뷰 미니 창(Task 5b): 지도 오른쪽 아래 작은 창(320×200, 확대·축소 단추 위)은 단단한 장애물이다. 구역 옆·장애물 옆 자리가 모두
-// 막히면 구역 아래·위(구역 가로 가운데)도 찾는다. 고치기 전에는 원래 자리로 돌아가 창을 덮었다
-test('placeCard with the small roadview window as an obstacle: below or above the zone when the sides are blocked', () => {
-  const RV = { x: 470, y: 220, w: 320, h: 200 };
-  const hit = (p) => p.left < RV.x + RV.w && RV.x < p.left + CARD.w && p.top < RV.y + RV.h && RV.y < p.top + (p.h ?? CARD.h);
-  // 왼쪽 위 구역(반 폭 3): 오른쪽 카드(115..475)가 창에 5px 걸치고, 창 왼쪽 자리는 구역을 덮는다 → 구역 아래
-  assert.ok(hit(placeCard({ x: 100, y: 100 }, CARD, BOX, 15)));
-  assert.deepEqual(placeCard({ x: 100, y: 100 }, CARD, BOX, 15, [RV]), { left: 8, top: 115 });
-  // 왼쪽 아래 구역: 아래 자리가 없어 구역 위
-  assert.deepEqual(placeCard({ x: 200, y: 450 }, CARD, BOX, 15, [RV]), { left: 20, top: 135 });
-  // 구역 왼쪽이 비면 그 자리(기존 차례 그대로)
-  assert.deepEqual(placeCard({ x: 400, y: 270 }, CARD, BOX, 15, [RV]), { left: 25, top: 120 });
-  // 새 자리도 지도 안·구역 밖이다
-  for (let x = 0; x <= BOX.w; x += 20) {
-    for (let y = 0; y <= BOX.h; y += 20) {
-      const p = placeCard({ x, y }, CARD, BOX, 15, [RV]);
-      assert.ok(!covers(p, CARD, { x, y }, 3), JSON.stringify({ x, y, p }));
-    }
-  }
-});
-
-test('main.css: color basis colors (raise #2171b5, lower --vw-gray-60), radar text 12px or more; index.html carries no why markers', async () => {
+test('main.css: color basis colors (raise #2171b5, lower --vw-gray-60), radar size, vertex colours and text 12px or more, bar column width; index.html carries no why markers', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../../web/css/main.css', import.meta.url), 'utf8');
   assert.match(css, /\.zp-why-bar\.zp-why-up \{ fill: #2171b5; \}/);
   assert.match(css, /\.zp-why-bar\.zp-why-down \{ fill: var\(--vw-gray-60\); \}/);
   assert.match(css, /\.zp-why-spider text \{[^}]*font-size: 12px;/);
+  // 방사형(12-13 확대): viewBox 360×300을 카드 폭까지(좁은 화면 시트에서는 줄어든다). 꼭짓점 점·글자 색 = 올림 #2171b5, 내림 --vw-gray-60, 비슷 진한 회색
+  assert.match(css, /\.zp-why-spider \{[^}]*width: min\(100%, 360px\); height: auto;/);
+  assert.match(css, /\.zp-why-spider \.zp-why-up \{ fill: #2171b5; \}/);
+  assert.match(css, /\.zp-why-spider \.zp-why-down \{ fill: var\(--vw-gray-60\); \}/);
+  assert.match(css, /\.zp-why-spider \.zp-why-same \{ fill: var\(--vw-gray\); \}/);
+  // 잘린 꼭짓점 = 속 빈 점(바탕 채움) + 같은 색 테두리(끝을 넘는 값은 올림, 가운데를 넘는 값은 내림뿐)
+  assert.match(css, /\.zp-why-pt\.zp-why-clip \{[^}]*fill: var\(--surface\);/);
+  assert.match(css, /\.zp-why-pt\.zp-why-clip\.zp-why-up \{ stroke: #2171b5; \}/);
+  assert.match(css, /\.zp-why-pt\.zp-why-clip\.zp-why-down \{ stroke: var\(--vw-gray-60\); \}/);
+  assert.doesNotMatch(css, /\.zp-why-axes|\.zp-why-num|\.zp-why-rings/); // 옛 옆 번호 목록·원 안내 줄 규칙 없음
+  // 막대 칸 폭: 카드 폭에 맞춰(붙은 카드 1536×864 내용 폭 516px → 약 180px, 좁은 카드에서도 64px 이상), SVG는 칸을 채운다
+  assert.match(css, /\.zp-why-r \{[^}]*grid-template-columns: minmax\(0, 1fr\) clamp\(64px, 35%, 200px\) 36px;/);
+  assert.match(css, /\.zp-why-svg \{[^}]*width: 100%; height: 12px;/);
   assert.match(css, /\.zp-row\.zp-why \{ grid-template-columns: minmax\(0, 1fr\); \}/); // 전폭 행
-  // 카드 계산 전 기본 최대 높이 = view_panel CARD_MAX_H(지도 높이의 85%, 1536×864에서 색 근거 행이 카드 첫 화면에 들게)
-  assert.match(css, /width: clamp\(280px, 24vw, 400px\); max-width: calc\(100% - 16px\); max-height: 85%;/);
+  // 넓은 화면 카드의 계산 전 기본값(도킹 12-13) = 오른쪽 칸 자리: 지도 틀 오른쪽 + 칸 사이 16px, 틀 위 끝, 폭 = 지도 칸의 2/3(.s3-grid 3fr:2fr),
+  // 최대 폭 DOCK_MAX_W. view_panel이 잰 값(inline left·top·width·max-height = 지도 높이)이 덮는다
+  assert.match(css, /\.s3-grid \{ display: grid; grid-template-columns: minmax\(0, 3fr\) minmax\(320px, 2fr\); gap: 16px; \}/);
+  assert.match(css, new RegExp(`\\.zone-panel \\{\\s*position: absolute; left: calc\\(100% \\+ 16px\\); top: 0; z-index: 1010;\\s*`
+    + `width: calc\\(100% \\* 2 / 3\\); max-width: ${DOCK_MAX_W}px; max-height: 100%;\\s*\\}`));
+  assert.doesNotMatch(css, /clamp\(280px, 24vw, 400px\)/); // 지도 위 카드 폭(구역 옆 팝업)은 없다
   const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
   for (const m of ['data-why-row', 'data-why-view', 'data-why-rain']) assert.ok(!html.includes(m), m); // smoke가 세는 표지는 그릴 때만
-});
-
-// 최종 감사(12-13) layout-1: 카드가 로드뷰 작은 창(단단한 장애물)을 비킬 자리가 없으면 그리기 때 지도를 가로로 옮긴다(panToFit).
-// placeCard는 그대로다(위 Review Focus 3·Task 5b 시험). 비킬 자리가 있으면 옮기지 않고, 범례(무른 장애물) 아래로는 구역을 옮기지 않는다
-// 1536×864 실측: 지도 883×540, 카드 369×457, 로드뷰 작은 창 (552, 220, 320, 200), 칸 반 폭 5 → gap 17
-const FIT_BOX = { w: 883, h: 540 };
-const FIT_CARD = { w: 369, h: 457 };
-const FIT_RV = { x: 552, y: 220, w: 320, h: 200 };
-const FIT_GAP = 17;
-const fitHits = (p, o) => p.left < o.x + o.w && o.x < p.left + FIT_CARD.w && p.top < o.y + o.h && o.y < p.top + (p.h ?? FIT_CARD.h);
-
-test('panToFit: null when the card already clears the hard obstacles, without a zone point or without hard obstacles', () => {
-  assert.equal(panToFit({ x: 100, y: 270 }, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), null);
-  assert.equal(panToFit({ x: 450, y: 270 }, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), null); // 카드가 구역 왼쪽
-  assert.equal(panToFit(null, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), null);
-  assert.equal(panToFit({ x: 300, y: 270 }, FIT_CARD, FIT_BOX, FIT_GAP, []), null);
-});
-
-test('panToFit: a zone in the blocked band moves the shorter way, and the card then clears the window', () => {
-  for (const x of [180, 200, 250, 276, 300, 350, 388]) {
-    const pt = { x, y: 270 };
-    assert.ok(fitHits(placeCard(pt, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), FIT_RV), `blocked at ${x}`);
-    const d = panToFit(pt, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]);
-    assert.ok(d && d.dy === 0 && Number.isInteger(d.dx) && d.dx !== 0, `pan at ${x}`);
-    assert.ok(Math.abs(d.dx) <= 119, `short pan at ${x}: ${d.dx}`);
-    assert.ok(!fitHits(placeCard({ x: x - d.dx, y: 270 }, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), FIT_RV), `clear after pan at ${x}`);
-  }
-  assert.deepEqual(panToFit({ x: 200, y: 270 }, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), { dx: 42, dy: 0 }); // 왼쪽으로: 구역 158
-  assert.deepEqual(panToFit({ x: 350, y: 270 }, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), { dx: -44, dy: 0 }); // 오른쪽으로: 구역 394
-});
-
-test('panToFit: never moves the zone under the floating legend, and gives up beyond a third of the map width', () => {
-  const legend = { x: 10, y: 243, w: 250, h: 287 };
-  const d = panToFit({ x: 200, y: 400 }, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV], [legend]);
-  assert.deepEqual(d, { dx: -194, dy: 0 }); // 왼쪽 자리(158)는 범례 아래라 오른쪽 자리(394)로
-  assert.equal(panToFit({ x: 200, y: 400 }, FIT_CARD, { w: 500, h: 540 }, FIT_GAP, [{ x: 170, y: 220, w: 320, h: 200 }], []), null); // 좁은 지도: 자리 없음
-});
-
-// 연결(initPanel): 그리기(render)에서만, 비킬 자리가 없을 때만 지도를 옮긴다. 비킬 수 있으면 옮기지 않고, 지도 이동 끝·이동 중 다시 두기
-// (reposition)에서는 겹친 채라도 옮기지 않는다(그때는 창이 카드 위, main.css z-index). 카드 inline 자리 = 지도 테두리 1 + placeCard
-test('initPanel pans the map sideways only on a draw where the card cannot clear the small roadview window', async (t) => {
-  fakeMedia(t, false);
-  const open = (at0) => {
-    const dom = cardDom(t);
-    Object.assign(dom.root.querySelector('#map'), { clientWidth: FIT_BOX.w, clientHeight: FIT_BOX.h });
-    Object.assign(dom.card, { offsetWidth: FIT_CARD.w, offsetHeight: FIT_CARD.h });
-    const s = { at: at0, pans: [] };
-    const panMap = (dx, dy) => { s.pans.push([dx, dy]); s.at = { ...s.at, x: s.at.x - dx, y: s.at.y - dy }; };
-    s.panel = initPanel(dom.root, panelCtx(async () => ({ [CELL.id]: INFO })), () => {}, (e) => { throw e; }, () => s.at, panMap, () => [FIT_RV]);
-    s.card = dom.card;
-    return s;
-  };
-  // 막힌 띠의 구역(x 200, 반 폭 5): 구역을 왼쪽으로 42px 옮겨(구역 158) 카드 = 구역 오른쪽·창 왼쪽(175..544)
-  const blocked = open({ x: 200, y: 270, r: 5 });
-  blocked.panel.render(PANEL_ARGS);
-  await settle();
-  assert.deepEqual(blocked.pans, [[42, 0]]);
-  assert.deepEqual(inline(blocked.card), ['176px', '43px', '459px']);
-  assert.ok(!fitHits(placeCard(blocked.at, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), FIT_RV));
-  // 다시 두기(reposition)는 옮기지 않는다: 지도를 끌어 구역이 막힌 띠로 돌아오면 원래 자리(창과 겹침)에 둔다
-  blocked.at = { x: 200, y: 270, r: 5 };
-  blocked.panel.reposition();
-  blocked.panel.reposition({ follow: true });
-  assert.deepEqual(blocked.pans, [[42, 0]]);
-  assert.deepEqual(inline(blocked.card), ['218px', '43px', '459px']);
-  assert.ok(fitHits(placeCard(blocked.at, FIT_CARD, FIT_BOX, FIT_GAP, [FIT_RV]), FIT_RV));
-  // 비킬 자리가 있는 구역(x 100): 옮기지 않는다
-  const clear = open({ x: 100, y: 270, r: 5 });
-  clear.panel.render(PANEL_ARGS);
-  await settle();
-  assert.deepEqual(clear.pans, []);
-  assert.deepEqual(inline(clear.card), ['118px', '43px', '459px']);
 });

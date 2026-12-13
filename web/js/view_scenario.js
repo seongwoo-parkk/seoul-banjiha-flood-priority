@@ -1,13 +1,14 @@
-// 화면 ③ 반지하 침수 사전 점검 순위(담당자용 탭, F12에서 제자리 개편).
+// 화면 ③ 비 오기 전 반지하 점검·연락 순서(담당자용 탭, F12에서 제자리 개편. 12-13 사용자 결정: 다가오는 비가 이 화면의 메인).
 // 고른 구의 100m 구역을 점검 순위 단계(최우선·우선·차순위·그 외)로 칠하고, 고른 점검 범위 안 구역에 굵은 테두리를 두른다.
 // - 순위: 구 안 모든 칸을 cellIdx(강우 시나리오 적용 안 함 = 구 전체 60mm 표 값)로 줄 세우고(tiers.rankCells),
 //   반지하 주택 수 누적 비율로 단계를 정한다(tiers.assignTiers). 단계 색은 점검 범위와 무관하게 고정이다
 // - 점검 범위(budget 5·10·20): 그 단계까지 굵은 테두리. 테두리는 map.tierCellLayer가 칸 위 겹층으로 따로 그린다
-// - 강우 시나리오(선택 메뉴, 기본 적용 안 함): 기상청 예보(앞으로 24시간·일주일 내), 예보 가정(시연)(이틀 뒤 시간당 40·60mm),
-//   과거 호우 재현 2022·2025(프리셋), 가상 강우 집중(구역 밖 지도 클릭·중심 표지 끌기로 중심, 강도·반경 입력). 적용 중에는 지도 위에 시나리오
+// - 강우 시나리오(선택 메뉴, 기본 = 기상청 예보 앞으로 3일, 12-13): 기상청 예보(앞으로 3일·24시간), 예보 가정(시연)(이틀 뒤 시간당 40·60mm),
+//   과거 호우 재현 2022·2025(프리셋), 가상 강우 집중(구역 밖 지도 클릭·중심 표지 끌기로 중심, 강도·반경 입력), 적용 안 함. 적용 중에는 지도 위에 시나리오
 //   표지를 보이고, 지도 색 보기(점검 순위·강우 분포)를 고를 수 있다
 // - 기상청 예보·예보 가정(예보 Task 5): 칸을 받은 뒤 resolveRain으로 구역 강우를 붙여 그린다(받는 동안은 그리지 않고, 받지 못하면 강우 미적용으로
-//   그리고 상태 줄에 이유). 지도 위 알림 자리에 예보 안내 줄, 오른쪽 칸에 권고 단계 상자(제안 범위 단추)와 일주일 내의 4–7일 뒤 상자
+//   그리고 상태 줄에 이유). 입력 줄 아래·지도 격자 위 전폭 "다가오는 비" 띠(12-13)에 머리 줄(구·예보 기간·최대 시간당 강우와 그 시각 → 권고 단계),
+//   근거 줄, 권고 상자(제안 범위 단추)와 앞으로 3일의 4–7일 뒤 상자. 띠는 구역 카드 도킹(오른쪽 칸 감춤)과 무관하게 보인다
 // - 칸 누르기: 어느 시나리오에서나 setState({cell: id})로 구역 상세 패널(view_panel.js, F14)을 연다. 칸 누르기는 지도 누르기로 번지지 않는다.
 //   가상 강우 집중 중에는 칸이 아닌 곳을 누르거나 중심 표지를 끌면 강우 중심을 옮긴다(F12 판정 이월)
 // - 지도 범위(최종 검토 Important 1·Minor 8): 구마다 칸을 받으면 공개 구역 범위에 0.25 단위 줌으로 한 번 맞추고(받기 전에는 구 경계),
@@ -20,8 +21,8 @@
 //   부르고, 칸 파일을 받는 중이거나 받지 못하면 비운다. 구역 조건 파일(cell_info)은 그 구의 지도를 처음 그린 뒤 view_list가 받는다
 //   (F14 패널도 같은 구별 캐시로 받는다). 인쇄 전용 블록(.print-only)의 고정 글자(머리·머리 아래 줄·고정 안내·범례)는 이 모듈이 한 번 채운다
 // - 구역 상세 패널은 view_panel.js(F14)가 그린다. 목록 다음에 같은 단계로 부르고(state.cell이 있으면 연다), 목록을 비울 때 함께 닫는다.
-//   넓은 화면에서는 지도 위 카드라(화면 v3 Task 4) 구역의 지도 안 화면 좌표(anchorOf)와 지도 옮기기(panMap)를 주고, 지도를 옮기거나
-//   확대·축소하면 다시 둔다(이동 중에는 매 프레임 따라간다). 연 구역은 지도에 주황 테두리로 표시한다(map.selectedCellLayer, 맨 위)
+//   넓은 화면에서는 카드가 오른쪽 칸 자리에 고정된다(도킹, 12-13). 지도 밖 구역을 열 때 가운데로 옮기도록 구역의 지도 안 화면 좌표(anchorOf)와
+//   지도 옮기기(panMap)를 주고, 지도 이동·확대·축소가 끝나면 다시 잰다. 연 구역은 지도에 주황 테두리로 표시한다(map.selectedCellLayer, 맨 위)
 // 이 화면에서 뺀 것(F12): 동 순위 표, 위험도·서울 전체 비교 보기, 구별 예보 입력과 그 세션 상태, 지도 읽는 법 상자.
 // 담당자 탭 문구 규칙: 항목은 명사형 개조식, 알림은 합니다체 한 문장. 금지어(Global Constraints)를 쓰지 않는다(예외 "침수 확률 아님").
 // ④ 동별 현황(view_dong.js, F15)은 같은 상태에서 같은 단계가 나오도록 이 모듈의 tierModel·tierStyle·범례(legendRows·LEGEND_*)·
@@ -45,7 +46,7 @@ import { LL_DIGITS, toHash } from './state.js';
 import { inFeatures, inPolygon, cellsBounds, cellBounds } from './geo.js';
 
 // ---- 고정 문구(설계 v2 §5.3–5.4, 계획 F12) ----
-export const HEADER = '반지하 침수 사전 점검 순위';
+export const HEADER = '비 오기 전 반지하 점검·연락 순서'; // 12-13 사용자 결정(다가오는 비가 메인). index.html #s3 h1·인쇄 제목과 같다
 export const SUBHEADER = '참고자료 · 구 내 상대 순위 · 침수 확률 아님 · 자료 기준: 건축물대장 2026.10';
 export const USAGE_TITLE = '사용 시점';
 export const USAGE_LINES = Object.freeze([
@@ -68,14 +69,13 @@ export const LEGEND_GU_LINE = '구 경계(고른 구는 굵은 선)';
 // '빈 곳 ='은 줄바꿈 없는 빈칸(U+00A0)으로 묶는다(후속 수정 M6: 떠 있는 카드에서 다음 줄이 "= …"로 시작하거나 "빈"만 앞 줄에 남지 않게)
 export const LEGEND_SHOWN = '표시 = 반지하 주택 5곳 이상인 100m 구역(반지하 주택 30곳 이상인 동) · 빈\u00a0곳\u00a0= 표시 기준 미만 또는 반지하 주택 없음';
 export const SCENARIO_LABEL = '강우 시나리오';
-// 메뉴 이름 = scenario.rainScenarioName(표지·문안과 같은 이름). 예보 Task 5 순서: 적용 안 함 → 기상청 예보 둘 → 예보 가정(시연) 둘 →
-// 과거 호우 재현 둘 → 가상 강우 집중. 메뉴 값은 해시 토큰과 같다(state.js)
+// 메뉴 이름 = scenario.rainScenarioName(표지·문안과 같은 이름). 12-13 사용자 결정 순서(맨 앞 = 기본 state.DEFAULT_STATE.rain): 기상청 예보
+// 앞으로 3일 → 앞으로 24시간 → 예보 가정(시연) 둘 → 과거 호우 재현 둘 → 가상 강우 집중 → 적용 안 함(구 전체 60mm 같은 비). 메뉴 값은 해시 토큰과 같다(state.js)
 export const SCENARIO_OPTIONS = Object.freeze([
-  Object.freeze(['none', '적용 안 함']),
-  Object.freeze(['fc24', '기상청 예보 앞으로 24시간']), Object.freeze(['fcall', '기상청 예보 일주일 내']),
+  Object.freeze(['fcall', '기상청 예보 앞으로 3일(4–7일은 비 올 가능성)']), Object.freeze(['fc24', '기상청 예보 앞으로 24시간']),
   Object.freeze(['fx40', '예보 가정(시연): 이틀 뒤 시간당 40mm']), Object.freeze(['fx60', '예보 가정(시연): 이틀 뒤 시간당 60mm']),
   Object.freeze(['p2022', '과거 호우 재현 2022.8.8']), Object.freeze(['p2025', '과거 호우 재현 2025.8.13']),
-  Object.freeze(['storm', '가상 강우 집중'])]);
+  Object.freeze(['storm', '가상 강우 집중']), Object.freeze(['none', '적용 안 함'])]);
 // 메뉴 값 ↔ 예보 강우 종류(state.js 토큰과 같다)
 const FORECAST_CHOICES = Object.freeze({
   fc24: Object.freeze({ kind: 'forecast', mode: 'h24' }), fcall: Object.freeze({ kind: 'forecast', mode: 'all' }),
@@ -180,6 +180,21 @@ export function cellFitPlan(room, zoomFor, strip = null) {
   const band = { ...FIT_CELLS, paddingBottomRight: [br[0], Math.max(br[1], strip)] };
   const z = zoomFor(band);
   return z >= base - LEGEND_MAX_ZOOM_LOSS || z >= STRIP_MIN_ZOOM ? { float: true, strip: true, options: band } : flat;
+}
+
+/**
+ * 공개 칸 맞춤 줌(fitMap이 cellFitPlan에 넘기는 zoomFor의 한 여백). 여백 합(pad = [가로, 세로] px)이 지도 크기(size)보다 크거나 같으면 그 여백으로는
+ * 맞출 자리가 없으므로 -Infinity(cellFitPlan이 고르지 않는다). Leaflet getBoundsZoom은 이때 음수 비율 → NaN → Infinity → 최대 줌을 돌려줘, 지도가
+ * 낮을 때(12-13 다가오는 비 띠로 1536×864 지도 약 404px) 범례 카드 아래 여백(419px) 맞춤이 뽑혀 구 한 귀퉁이를 줌 15로 보였다(Chrome 실측).
+ * 자리가 있으면 boundsZoom()(Leaflet getBoundsZoom)을 maxZoom 이하로 돌려준다
+ * @param {number[]} size [가로, 세로] 지도 크기 px
+ * @param {number[]} pad [가로, 세로] 여백 합 px
+ * @param {() => number} boundsZoom
+ * @param {number} maxZoom
+ */
+export function paddedZoom(size, pad, boundsZoom, maxZoom) {
+  if (!(size[0] - pad[0] > 0 && size[1] - pad[1] > 0)) return -Infinity;
+  return Math.min(maxZoom, boundsZoom());
 }
 
 /**
@@ -386,15 +401,18 @@ export function guCenter(dongs, gu_cd, guFeature = null) {
 // (실자료 강남구 2곳, Review Focus 4. 판정 값을 알림에 보이는 M과 같게 둔다).
 // 그리기 함수(tierModel·inspectionNotices·view_panel.panelModel)에는 resolveRain이 낸 강우만 넘긴다: 구 모든 구역 값이 붙은 예보 강우이거나,
 // 받는 데 실패하면 강우 미적용(Task 4 검토: 구역 값 없는 예보 강우의 영문 RangeError가 오류 띠로 가지 않게)
-// 지도 위 알림은 한 줄이다(수정 1회차 시각 검토 I2: 1536×864에서 지도·범례 아래 끝이 첫 화면 안). 설명 줄은 권고 상자 끝 안내(forecastBoxNotes)로 둔다
+// 지도 위 알림은 한 줄이다(수정 1회차 시각 검토 I2: 1536×864에서 지도·범례 아래 끝이 첫 화면 안). 설명 줄은 권고 상자 끝 안내(forecastBoxNotes)로 둔다.
+// 12-13: ③은 예보 안내 줄(forecastNotices)을 지도 위 알림 자리 대신 "다가오는 비" 띠의 머리 줄·근거 줄(upcomingHead·upcomingSub)로 보인다(④는 그대로)
 export const FORECAST_LOADING = '기상청 예보를 불러오는 중입니다.';
+// 4–7일 뒤 상자에서 중기예보를 받는 동안(순위는 기다리지 않는다, 12-13 rf-review I1)
+export const MIDTERM_LOADING = '기상청 중기예보를 불러오는 중입니다.';
 // 실패 줄: 지도에 무엇을 보이는지 함께 말한다(시각 검토 M1)
 export const forecastFailedText = (reason) => `기상청 예보를 불러오지 못했습니다(${reason}). 강우 미적용 순위를 표시합니다.`;
 const GRIDS_FAILED = '예보 격자 위치 자료를 불러오지 못함';
 const FORECAST_LINES = Object.freeze({
   grid: '예보 격자 5km → 구 안 강우 차이는 작고 구 사이 차이가 큽니다.',
   tiny: '예보 강우가 적어 기본 순위와 같음',
-  week: '일주일 내 = 1시간 단위 예보가 있는 약 3일 안의 최대입니다.',
+  week: '앞으로 3일 = 1시간 단위 단기예보가 있는 기간(약 3일) 안의 최대입니다.',
   assume: '서울 전체에 같은 비를 넣어 구 안 순서는 거의 그대로입니다.',
 });
 const NONE_RAIN = Object.freeze({ kind: 'none' });
@@ -415,7 +433,7 @@ export function forecastNotices({ maxMm, nearestRaw, mode }) {
   return [`구를 덮는 예보 격자 최대 시간당 ${mm}mm · 원문 ${raw}${tiny}`];
 }
 
-/** 권고 상자 끝 설명 줄(합니다체): 앞으로 24시간 = 5km 격자, 일주일 내 = 기간 + 5km 격자, 예보 가정 = 같은 비라 순서 거의 그대로. */
+/** 권고 상자 끝 설명 줄(합니다체): 앞으로 24시간 = 5km 격자, 앞으로 3일 = 기간 + 5km 격자, 예보 가정 = 같은 비라 순서 거의 그대로. */
 export function forecastBoxNotes(mode) {
   if (mode === 'assume') return [FORECAST_LINES.assume];
   return mode === 'all' ? [FORECAST_LINES.week, FORECAST_LINES.grid] : [FORECAST_LINES.grid];
@@ -459,10 +477,13 @@ function rateBody(rate) {
  * 권고 단계 상자(설계 6.7). 단계 이름, 제안 점검 범위와 적용 단추(data-apply-budget = 범위 %, 평상은 단추 없음), 단계 기준 한 줄, 강도 안내 한 줄
  * (rate = forecast.rateFor 결과, 자료가 없으면 null → 줄 없음. 본문은 rateBody), 끝에 설명 줄(notes = forecastBoxNotes). 지금 점검 범위(budget, 0.05·0.1·0.2)가
  * 제안 범위 이상이면 단추 대신 "지금 범위가 제안 범위 이상입니다."(최종 수정 G1). 범위는 단추로만 바뀐다(자동으로 바꾸지 않는다).
- * "사전 점검·연락"은 한 덩어리로 줄을 바꾸지 않는다(시각 검토 M5)
+ * "사전 점검·연락"은 한 덩어리로 줄을 바꾸지 않는다(시각 검토 M5).
+ * title false(12-13 "다가오는 비" 띠): 제목 줄 "권고 단계: …"를 뺀다(단계 이름은 띠 머리 줄 upcomingHead에 한 번). 나머지 줄은 같다.
+ * more(12-13 후속, 띠를 낮게): 요약 글자를 주면 단계 기준·강도 안내·설명 줄을 그 요약의 접힌 상자(<details class="action-more">, 기본 접힘)에 넣는다.
+ * 범위 줄·적용 단추·단추 안내는 상자 밖에 그대로 보인다. 줄 글자·순서는 같다
  */
-export function actionBoxHtml(action, rate, budget = null, notes = []) {
-  const out = [`<p class="action-title">권고 단계: ${esc(action.label)}</p>`];
+export function actionBoxHtml(action, rate, budget = null, notes = [], { title = true, more = null } = {}) {
+  const out = title ? [`<p class="action-title">권고 단계: ${esc(action.label)}</p>`] : [];
   if (action.budget === null) {
     out.push('<p class="action-line">점검 범위는 지금 고른 범위 그대로입니다.</p>');
   } else {
@@ -473,11 +494,12 @@ export function actionBoxHtml(action, rate, budget = null, notes = []) {
     if (budget !== null && Math.round(budget * 100) >= pct) out.push('<p class="action-line">지금 범위가 제안 범위 이상입니다.</p>');
     else out.push(`<button type="button" data-apply-budget="${pct}">제안 범위 적용</button>`, '<p class="note">점검 범위는 단추를 눌러야 바뀝니다.</p>');
   }
-  out.push('<p class="note">단계 기준: 구를 덮는 예보 격자 최대 시간당 30mm 이상 → 사전 연락, 50mm 이상 → <span class="nowrap">사전 점검·연락</span>'
-    + '(기상청 예보 구간 경계와 같음)</p>');
-  if (rate) out.push(`<p class="action-rate">강도 안내(시간당 ${esc(rate.bin)} 구간): ${esc(rateBody(rate))}</p>`);
-  out.push(...notes.map((t) => `<p class="note">${esc(t)}</p>`));
-  return out.join('');
+  const detail = ['<p class="note">단계 기준: 구를 덮는 예보 격자 최대 시간당 30mm 이상 → 사전 연락, 50mm 이상 → <span class="nowrap">사전 점검·연락</span>'
+    + '(기상청 예보 구간 경계와 같음)</p>'];
+  if (rate) detail.push(`<p class="action-rate">강도 안내(시간당 ${esc(rate.bin)} 구간): ${esc(rateBody(rate))}</p>`);
+  detail.push(...notes.map((t) => `<p class="note">${esc(t)}</p>`));
+  if (more === null) return [...out, ...detail].join('');
+  return [...out, `<details class="action-more"><summary>${esc(more)}</summary>`, ...detail, '</details>'].join('');
 }
 
 const WEEKDAYS = '일월화수목금토';
@@ -495,21 +517,67 @@ function halfText(h) {
 }
 
 /**
- * 4–7일 뒤 상자(기상청 예보 일주일 내): 날짜별 오전·오후 날씨와 비 올 가능성(중기예보, 정량 예보 없음).
+ * 4–7일 뒤 상자(기상청 예보 앞으로 3일): 날짜별 오전·오후 날씨와 비 올 가능성(중기예보, 정량 예보 없음).
  * 중기예보를 받지 못했으면(mid null) 다른 실패 줄과 같은 합니다체 한 줄(시각 검토 M4). 서버 글자는 이스케이프한다.
+ * loading true(12-13 rf-review I1): 아직 받는 중 → "기상청 중기예보를 불러오는 중입니다." 한 줄(순위는 먼저 그린다)
  */
-export function midtermHtml(mid) {
+export function midtermHtml(mid, loading = false) {
   const title = '<p class="midterm-title">4–7일 뒤 비 올 가능성·날씨(기상청 중기예보)</p>';
+  if (loading) return `${title}<p class="note">${esc(MIDTERM_LOADING)}</p>`;
   if (!mid || !Array.isArray(mid.days) || mid.days.length === 0) return `${title}<p class="note">기상청 중기예보를 불러오지 못했습니다.</p>`;
   const items = mid.days.map((d) => `<li data-mid-day="${esc(d?.date)}">${esc(`${dayLabel(d?.date)} 오전 ${halfText(d?.am)} · 오후 ${halfText(d?.pm)}`)}</li>`);
   return `${title}<ul class="midterm-days">${items.join('')}</ul><p class="note">정량 예보 없음 · 오전·오후 날씨와 비 올 가능성(%)만 표시</p>`;
 }
 
+// ---- 다가오는 비 띠(12-13 사용자 결정: "가까운 미래 비가 오니까 그전에 어디부터 점검해야 한다"가 이 화면의 메인) ----
+// 입력 줄 아래·지도 격자(.s3-grid) 위 전폭 상자(index.html #s3-upcoming). 기상청 예보·예보 가정을 적용해 그렸을 때만 보인다(예보 밖 시나리오·
+// 예보 실패·받는 중에는 감춘다: 지금까지와 같은 정보). 머리 줄(upcomingHead) · 근거 줄(upcomingSub, 기상청 예보만) · 권고 상자(제목 없이) · 4–7일 뒤 상자
+export const UPCOMING_LABEL = '다가오는 비';
+// 띠 안 접힌 상자 요약(12-13 후속): 단계 기준·강도 안내·설명 줄을 기본으로 접어 띠를 낮게 둔다(actionBoxHtml more)
+export const UPCOMING_MORE = '예보 기준·강도 안내';
+const FORECAST_SPAN = Object.freeze({ h24: '기상청 단기예보 앞으로 24시간', all: '기상청 단기예보 앞으로 3일' });
+const AT_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}\+09:00$/;
+
+/** 예보 시각(서버 at, 'YYYY-MM-DDTHH:MM+09:00' 한국 시각) → "12월 15일(화) 15시"(4–7일 뒤 상자의 날짜 표기 dayLabel + 시). 꼴이 다르면 null. */
+export function atLabel(at) {
+  const m = typeof at === 'string' ? at.match(AT_RE) : null;
+  return m ? `${dayLabel(m[1])} ${Number(m[2])}시` : null;
+}
+
+/**
+ * 띠 머리 줄. p = applyForecast 결과(mode·maxMm·maxAt·nearestRaw·action), guName = 고른 구 이름.
+ * - 기상청 예보: "다가오는 비 · 은평구 · 기상청 단기예보 앞으로 3일: 최대 시간당 33.4mm(12월 15일(화) 15시) → 사전 연락 권고".
+ *   최대 = 구를 덮는 예보 격자의 원 예보값 최대(단계 근거와 같은 값, 화면 글자는 shownMm), 때 = 그 격자에서 그 최대가 예보된 시각(서버 at:
+ *   같은 값이면 이른 시각). 0mm면(비 없음) 때를 붙이지 않고, 시각을 읽지 못해도 뺀다
+ * - 예보 가정: 지금 가정 안내 문구(forecastNotices 'assume')를 그대로 머리로: "다가오는 비 · 은평구 · 가정 값: 서울 전체 시간당 40mm(…에 해당) → 사전 연락 권고"
+ * 모르는 예보 방식은 RangeError
+ */
+export function upcomingHead({ mode, maxMm, maxAt, nearestRaw, action }, guName) {
+  const lead = `${UPCOMING_LABEL} · ${guName}`;
+  if (mode === 'assume') return `${lead} · ${forecastNotices({ maxMm, nearestRaw, mode })[0]} → ${action.label}`;
+  if (!Object.hasOwn(FORECAST_SPAN, mode)) throw new RangeError(`unknown forecast mode: ${mode}`);
+  const mm = shownMm(maxMm);
+  const when = mm > 0 ? atLabel(maxAt) : null;
+  return `${lead} · ${FORECAST_SPAN[mode]}: 최대 시간당 ${mm}mm${when ? `(${when})` : ''} → ${action.label}`;
+}
+
+/**
+ * 띠 근거 줄(기상청 예보만, 명사형): 머리 줄의 최대가 무엇인지와 그 격자의 기상청 원문. 10mm 미만이면 순위가 기본 순위와 같다는 말을 붙인다
+ * (지도 위 알림 자리에 있던 forecastNotices 줄의 내용). 예보 가정은 null(머리 줄이 원문 구간을 말한다)
+ */
+export function upcomingSub({ mode, maxMm, nearestRaw }) {
+  if (mode === 'assume') return null;
+  const tiny = maxMm < TINY_FORECAST_MM ? ` · ${FORECAST_LINES.tiny}` : '';
+  return `구를 덮는 예보 격자 중 최대 · 원문 ${nearestRaw ?? '–'}${tiny}`;
+}
+
 /**
  * 예보(또는 가정) fc를 구 칸에 붙인다(순수). fc = forecast.fetchForecast·syntheticForecast 결과({base, grids: 좌표 붙은 격자}).
- * @returns {{rain: object, rankRain: object, maxMm: number, nearestRaw: string|null, action: object, notices: string[], mid: object|null|undefined}}
+ * @returns {{rain: object, rankRain: object, maxMm: number, maxAt: string|null, nearestRaw: string|null, mode: 'h24'|'all'|'assume',
+ *   action: object, notices: string[], mid: object|null|undefined}}
  *   rain = 상태 강우 + mmById(구 모든 구역) + baseLabel(실제 예보 발표 표기), rankRain = 순위에 쓰는 강우(10mm 미만이면 강우 미적용),
- *   mid = 일주일 내면 중기예보(못 받았으면 null), 그 밖에는 undefined
+ *   maxAt = 최대를 낸 덮는 격자에서 그 최대가 예보된 시각(서버 at, 다가오는 비 머리 줄의 때), mode = 안내 방식(예보 가정은 'assume'),
+ *   mid = 앞으로 3일이면 중기예보(못 받았으면 null), 그 밖에는 undefined
  */
 export function applyForecast(rain, cells, fc, mid) {
   const mode = rain.kind === 'forecast' ? rain.mode : 'h24';
@@ -531,7 +599,9 @@ export function applyForecast(rain, cells, fc, mid) {
     rain: attached,
     rankRain: maxMm < TINY_FORECAST_MM ? { ...NONE_RAIN } : attached,
     maxMm,
+    maxAt: top ? top[mode].at ?? null : null,
     nearestRaw,
+    mode: noteMode,
     action: actionLevel(maxMm),
     notices: forecastNotices({ maxMm, nearestRaw, baseLabel, mode: noteMode }),
     boxNotes: forecastBoxNotes(noteMode),
@@ -540,17 +610,20 @@ export function applyForecast(rain, cells, fc, mid) {
 }
 
 /**
- * 그리기 직전 강우 해석(③·④ 공용). 기상청 예보·예보 가정이 아니면 그대로 돌려준다. 예보는 src.forecast(격자 좌표)로 받고(일주일 내는 중기예보도.
+ * 그리기 직전 강우 해석(③·④ 공용). 기상청 예보·예보 가정이 아니면 그대로 돌려준다. 예보는 src.forecast(격자 좌표)로 받고(앞으로 3일은 중기예보도.
  * 중기예보 실패는 4–7일 뒤 상자에 실패 줄만), 가정은 격자 좌표와 지금 시각으로 만든다(서버 호출 없음).
  * 격자 좌표나 예보를 받지 못하면 강우 미적용으로 그리게 { rain: none, failed: 이유 }를 돌려준다(다른 시나리오에는 영향 없음).
+ * 12-13 rf-review I1: 중기예보는 단기예보와 같이 요청하되 순위를 붙잡지 않는다. 단기예보(또는 그 실패)가 정해질 때 중기예보가 이미 와 있으면 mid에
+ * 넣고, 아직이면 mid = null과 midPending(중기예보가 오거나 실패·3초 시간 제한으로 끝나면 이 결과의 mid를 채우고 midPending을 null로 바꾼 뒤
+ * 끝나는 약속)을 돌려준다. 화면은 4–7일 뒤 상자에 "불러오는 중"을 보이고 midPending이 끝나면 그 상자만 다시 그린다. 그 밖에는 midPending null
  * @param {{coords: () => Promise<object[]>, forecast: (coords) => Promise<object>, midterm: () => Promise<object>, now: () => Date}} src
  */
 export async function resolveRain(rain, cells, src) {
   if (!isForecastRain(rain)) {
-    return { rain, rankRain: rain, failed: null, action: null, notices: [], boxNotes: [], maxMm: null, mid: undefined };
+    return { rain, rankRain: rain, failed: null, action: null, notices: [], boxNotes: [], maxMm: null, mid: undefined, midPending: null };
   }
   let fc;
-  let mid = null;
+  let midP = null;
   try {
     let coords;
     try {
@@ -561,13 +634,38 @@ export async function resolveRain(rain, cells, src) {
     if (rain.kind === 'fxassume') {
       fc = syntheticForecast(rain.mm, coords, kstOf(src.now()));
     } else {
-      [fc, mid] = await Promise.all([src.forecast(coords), rain.mode === 'all' ? src.midterm().catch(() => null) : null]);
+      if (rain.mode === 'all') midP = startMidterm(src);
+      fc = await src.forecast(coords);
     }
   } catch (e) {
     if (!(e instanceof ForecastError)) throw e;
-    return { rain: { ...NONE_RAIN }, rankRain: { ...NONE_RAIN }, failed: e.reason, action: null, notices: [], boxNotes: [], maxMm: null, mid: undefined };
+    return { rain: { ...NONE_RAIN }, rankRain: { ...NONE_RAIN }, failed: e.reason, action: null, notices: [], boxNotes: [], maxMm: null, mid: undefined,
+      midPending: null };
   }
-  return { ...applyForecast(rain, cells, fc, mid), failed: null };
+  const out = { ...applyForecast(rain, cells, fc, null), failed: null, midPending: null };
+  if (midP) {
+    const now = await Promise.race([midP, Promise.resolve(MID_PENDING)]); // 이미 와 있으면 그 값(먼저 정해진 약속이 이긴다)
+    if (now === MID_PENDING) {
+      out.midPending = midP.then((m) => {
+        out.mid = m;
+        out.midPending = null;
+        return m;
+      });
+    } else {
+      out.mid = now;
+    }
+  }
+  return out;
+}
+
+const MID_PENDING = Symbol('midterm pending');
+// 중기예보 요청(실패·시간 제한은 null = 못 받음. 거부되는 약속을 남기지 않는다)
+function startMidterm(src) {
+  try {
+    return Promise.resolve(src.midterm()).then((m) => m ?? null, () => null);
+  } catch {
+    return Promise.resolve(null);
+  }
 }
 
 const isForecastRain = (rain) => rain.kind === 'forecast' || rain.kind === 'fxassume';
@@ -715,8 +813,8 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
   $('#s3-print-sub').textContent = SUBHEADER;
   $('#s3-print-notices').replaceChildren(...FIXED_NOTICES.map((t) => el('li', { text: t })));
   $('#s3-print-legend').textContent = `${LEGEND_CAPTION}: ${legendRows().map((r) => r.label).join(' · ')}`;
-  // 로드뷰 미니 창(로드뷰 Task 5b, roadview.js): 구역 카드와 같은 구역(넓은 화면만)을 지도 오른쪽 아래 작은 창에 띄운다. 작은 창은 카드의 단단한
-  // 장애물, 크게 보기는 무른 장애물(roadview.obstacles의 soft 표지, 겹치면 창이 카드 위)이고,
+  // 로드뷰 미니 창(로드뷰 Task 5b, roadview.js): 구역 카드와 같은 구역(넓은 화면만)을 지도 오른쪽 아래 작은 창에 띄운다. 카드는 오른쪽 칸 자리라
+  // (도킹, 12-13) 창과 겹치지 않는다. 고른 구역이 창 아래면 창 쪽이 지도를 옮기고(avoid), 창 배치가 바뀌면 카드를 다시 잰다(onLayout).
   // 카드가 숨으면(닫기·Esc·구 변경) 함께 닫힌다(panel onHide). 지도·목록에서 구역을 고르면 pick(✕로 닫은 같은 구역을 다시 연다).
   // 지도 표지(map.roadviewMarker)는 지도를 만든 뒤 처음 쓸 때 만든다. ✕로 닫으면 초점을 카드 제목으로 돌린다
   let rvMarker = null;
@@ -735,9 +833,9 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     if (typeof patch?.cell === 'string') roadview.pick(patch.cell);
     setState(patch);
   }, onError);
-  const panel = initPanel(root, ctx, setState, onError, anchorOf, panAndAvoid, () => [...stormObstacles(), ...roadview.obstacles()], () => roadview.sync(null));
+  const panel = initPanel(root, ctx, setState, onError, anchorOf, panAndAvoid, () => roadview.sync(null));
   const resolver = rainResolver(ctx); // 기상청 예보·예보 가정의 강우 해석(④와 같은 해석기: 같은 구·시나리오면 다시 받지 않는다)
-  // 권고 단계 상자의 제안 범위 단추: 점검 범위는 이 단추로만 바뀐다
+  // 권고 단계 상자(다가오는 비 띠 안)의 제안 범위 단추: 점검 범위는 이 단추로만 바뀐다
   $('#s3-action').addEventListener('click', (e) => {
     const b = e.target.closest('[data-apply-budget]');
     if (b && !b.disabled) setState({ budget: Number(b.dataset.applyBudget) / 100 });
@@ -797,7 +895,11 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
       const wrap = $('.map-wrap');
       wrap.classList.remove('legend-below', 'legend-strip');
       const room = getComputedStyle($('#s3-legend')).position === 'absolute' ? LEGEND_ROOM : null;
-      const zoomFor = (o) => Math.min(o.maxZoom, map.m.getBoundsZoom(map.cellFit, false, L.point(o.paddingTopLeft).add(o.paddingBottomRight)));
+      // 맞출 자리가 없는 여백(지도가 낮아 카드 아래 여백이 지도보다 큼)은 고르지 않는다(paddedZoom: Leaflet은 이때 최대 줌을 돌려준다)
+      const zoomFor = (o) => {
+        const p = L.point(o.paddingTopLeft).add(o.paddingBottomRight);
+        return paddedZoom([size.x, size.y], [p.x, p.y], () => map.m.getBoundsZoom(map.cellFit, false, p), o.maxZoom);
+      };
       const plan = cellFitPlan(room, zoomFor, room ? stripPad() : null);
       wrap.classList.toggle('legend-below', room !== null && !plan.float);
       wrap.classList.toggle('legend-strip', plan.strip === true);
@@ -841,21 +943,19 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     // sel: 구역 상세를 연 구역 표시(map.selectedCellLayer)
     mv = { m, dongs, outline, selGu: null, selGuCode: undefined, cellFit: null, cellsFitted: false, layer: null, storm: null, cellById: null, sel: null };
     // 지도 크기가 바뀌면(창 크기 변경은 Leaflet trackResize, 입력 칸 열고 닫기는 위 invalidateSize) 공개 칸 범위에 다시 맞춘다.
-    // 맞춤이 범례 배치(띠·지도 아래)를 정한 뒤 로드뷰 창 아래 위치와 사각형(카드 장애물)을 다시 잰다(바뀌었으면 카드를 다시 둔다)
+    // 맞춤이 범례 배치(띠·지도 아래)를 정한 뒤 로드뷰 창 아래 위치와 사각형(구역 비키기)을 다시 잰다(바뀌었으면 카드를 다시 잰다)
     m.on('resize', () => {
       fitMap(mv);
       roadview.measure();
     });
-    // 열린 구역 상세 카드를 구역 옆에 다시 둔다(화면 v3 Task 4, 수정 1회차 Important 4): 이동·확대·축소가 끝나면 다시 재어 두고(moveend·zoomend),
-    // 끌기·던지기 관성 중에는 매 프레임 따라가고(move·zoom), 확대·축소 애니메이션 동안은 감춘다(zoomanim)
+    // 열린 구역 상세 카드를 다시 잰다(넓은 화면은 오른쪽 칸 자리 도킹, 12-13): 이동·확대·축소가 끝나면(지도 크기 변화 뒤 맞춤 포함) 다시 도킹한다.
+    // 카드가 지도 밖이라 이동 중 따라가거나 확대·축소 동안 감추지 않는다
     m.on('moveend zoomend', () => panel.reposition());
-    m.on('move zoom', () => panel.reposition({ follow: true }));
-    m.on('zoomanim', () => panel.reposition({ zooming: true }));
     return mv;
   }
 
-  // 구역 상세가 구역을 보이게 지도를 (dx, dy)px 옮긴다(지도 밖 구역을 열 때, 좁은 화면에서 구역이 시트에 가릴 때). 애니메이션 없이 바로 옮겨
-  // move·moveend가 이어서 나고 카드가 따라간다
+  // 구역 상세·로드뷰 창이 구역을 보이게 지도를 (dx, dy)px 옮긴다(지도 밖 구역을 열 때, 좁은 화면에서 구역이 시트에 가릴 때, 구역이 로드뷰 창 아래일 때).
+  // 애니메이션 없이 바로 옮긴다(moveend가 이어서 난다)
   function panMap(dx, dy) {
     if (mv && (dx || dy)) mv.m.panBy([dx, dy], { animate: false });
   }
@@ -878,22 +978,14 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     roadview.avoid();
   }
 
-  // 구역 상세 카드를 붙일 구역의 지도 안 화면 좌표(칸 가운데)와 칸 반 폭 r(px, 확대해 칸이 커져도 카드가 칸을 덮지 않게 간격에 더한다).
-  // 지도나 그 칸이 없으면 null(카드는 지도 오른쪽 위)
+  // 구역의 지도 안 화면 좌표(칸 가운데)와 칸 반 폭 r(px, 로드뷰 창이 구역을 비킬 여백에 더한다). 구역 상세가 지도 밖 구역을 열 때·좁은 화면 시트에
+  // 가릴 때 지도를 옮기는 데 쓰고, 로드뷰 창이 구역을 덮을 때 비키는 데 쓴다. 지도나 그 칸이 없으면 null(옮기지 않는다)
   function anchorOf(id) {
     const c = mv?.cellById?.get(id);
     if (!c) return null;
     const p = mv.m.latLngToContainerPoint(c.ll);
     const east = mv.m.latLngToContainerPoint([c.ll[0], cellBounds(c.ll)[1][1]]);
     return { x: p.x, y: p.y, r: Math.max(0, east.x - p.x) };
-  }
-
-  // 구역 상세 카드가 가리지 않을 가상 강우 집중 중심 표지(최종 검토 B6). Leaflet 기본 표지(25×41, 아래 끝이 중심)에 4px 여유를 둔 지도 안 사각형.
-  // 표지가 없으면(가상 강우 집중이 아님·대상 구 선택 전) 빈 목록
-  function stormObstacles() {
-    if (!mv?.storm || cur?.rain?.kind !== 'storm') return [];
-    const p = mv.m.latLngToContainerPoint(cur.rain.center);
-    return [{ x: p.x - 16, y: p.y - 45, w: 33, h: 49 }];
   }
 
   // 칸 누르기: 어느 강우 시나리오에서나 구역 상세 패널을 연다(✕로 닫은 로드뷰 창도 같은 구역을 다시 누르면 다시 연다)
@@ -937,10 +1029,20 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     }
   }
 
+  // 다가오는 비 띠 자리(12-13): 띠를 보이는 그리기(기상청 예보·예보 가정 적용)에서는 넓은 화면 지도 높이를 띠 자리만큼 줄인다(main.css #s3.upcoming-on .map,
+  // 가상 강우 집중 입력과 같은 방식: 지도 아래 끝·범례가 첫 화면 안). 바뀌면 Leaflet에 크기 변화를 알린다('resize' → 공개 구역 범위에 다시 맞춤).
+  // 받는 동안 띠를 잠시 감출 때는 그대로 둔다(지도 크기가 두 번 바뀌지 않게)
+  function setUpcomingRoom(on) {
+    if (root.classList.contains('upcoming-on') === on) return;
+    root.classList.toggle('upcoming-on', on);
+    mv?.m.invalidateSize();
+  }
+
   // applied = resolveRain 결과. 그리기는 상태의 강우가 아니라 붙인 강우(applied.rain: 예보면 구 모든 구역 값, 예보를 못 받았으면 강우 미적용)와
   // 순위용 강우(applied.rankRain)만 쓴다
   function drawCells(map, state, cells, applied) {
     const rain = applied.rain;
+    setUpcomingRoom(Boolean(applied.action)); // 첫 맞춤 전에 지도 크기를 정한다
     const { tiers, notice } = tierModel(cells, applied.rankRain, levels);
     const pct = Math.round(state.budget * 100);
     const view = mapView(state.view, rain);
@@ -974,15 +1076,16 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     // 닫거나(cell 없음) 구를 바꾸면 다음 그리기의 clearCells가 걷는다
     const sel = state.cell ? byId.get(state.cell) : undefined;
     map.sel = sel ? selectedCellLayer(sel).addTo(map.m) : null;
-    // 가드 안내가 있어도 시나리오 알림은 남긴다. 고른 구 경계를 넘겨 해시로 연 구 밖 강우 중심을 알린다(outside_gu). 예보 안내 줄은 그 뒤
-    renderNotices([...noticeLines(notice, inspectionNotices(rain, cells, ctx.gu, guFeature.get(state.gu))), ...applied.notices]);
+    // 가드 안내가 있어도 시나리오 알림은 남긴다. 고른 구 경계를 넘겨 해시로 연 구 밖 강우 중심을 알린다(outside_gu). 예보 안내 줄은 12-13부터
+    // 다가오는 비 띠의 머리 줄·근거 줄이다(renderForecastBoxes)
+    renderNotices(noticeLines(notice, inspectionNotices(rain, cells, ctx.gu, guFeature.get(state.gu))));
     renderLegend(legendModel(view, tiers !== null));
     $('#map').setAttribute('aria-label', MAP_LABEL[view]);
     // 표지·지도 색 보기는 실제로 적용한 강우로 다시 맞춘다(발표 표기, 예보를 못 받으면 표지와 보기 선택을 숨긴다)
     setTag(scenarioTag(rain));
     $('#s3-view').hidden = rain.kind === 'none';
-    renderForecastBoxes(applied, state.budget);
     const guName = guList.find((g) => g.gu_cd === state.gu)?.gu ?? state.gu;
+    renderForecastBoxes(applied, state.budget, guName);
     list.render({
       gu: state.gu, guName, cells, tiers, budgetPct: pct,
       budgetLabel: BUDGET_OPTIONS.find(([p]) => p === pct)?.[1] ?? `${pct}%`, scenario: rainScenarioName(rain),
@@ -1001,20 +1104,39 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     roadview.sync(sel ?? null);
   }
 
-  // 권고 단계 상자와 4–7일 뒤 상자(index.html 오른쪽 칸). 기상청 예보·예보 가정을 적용했을 때만 보인다. 강도 안내 자료(rain_rate.json)가 없으면
-  // 강도 안내 줄만 빠진다
-  function renderForecastBoxes(applied, budget) {
+  // 다가오는 비 띠(index.html #s3-upcoming, 12-13: 입력 줄 아래·지도 격자 위 전폭): 머리 줄 · 근거 줄 · 권고 단계 상자(제목 없이) · 4–7일 뒤 상자.
+  // 기상청 예보·예보 가정을 적용했을 때만 보이고, 그 밖(예보 밖 시나리오·예보 실패·받는 중·구를 고르기 전)에는 비우고 감춘다.
+  // 강도 안내 자료(rain_rate.json)가 없으면 강도 안내 줄만 빠진다
+  function renderForecastBoxes(applied, budget, guName) {
+    const band = $('#s3-upcoming');
     const box = $('#s3-action');
-    if (applied?.action) {
-      box.innerHTML = actionBoxHtml(applied.action, rateFor(applied.maxMm, rainRate), budget, applied.boxNotes);
+    const sub = $('#s3-upcoming-sub');
+    const shown = Boolean(applied?.action);
+    $('#s3-upcoming-head').textContent = shown ? upcomingHead(applied, guName) : '';
+    const subText = shown ? upcomingSub(applied) : null;
+    sub.textContent = subText ?? '';
+    sub.hidden = subText === null;
+    if (shown) {
+      // 접힌 상자(예보 기준·강도 안내)를 펼쳐 둔 채 같은 구·시나리오를 다시 그리면(제안 범위 적용 등) 펼친 채로 둔다. 구·시나리오가 바뀌면
+      // 그리기 시작에서 상자를 비우므로(staleOnStart) 다시 접힌다
+      const wasOpen = box.querySelector('details.action-more')?.open === true;
+      box.innerHTML = actionBoxHtml(applied.action, rateFor(applied.maxMm, rainRate), budget, applied.boxNotes, { title: false, more: UPCOMING_MORE });
+      if (wasOpen) box.querySelector('details.action-more').open = true;
       box.hidden = false;
     } else {
       box.replaceChildren();
       box.hidden = true;
     }
+    renderMidterm(shown ? applied : null);
+    band.hidden = !shown;
+  }
+
+  // 4–7일 뒤 상자(띠 안, 앞으로 3일을 적용했을 때만). 중기예보를 받는 중이면(applied.midPending) "불러오는 중", 못 받았으면 실패 줄.
+  // 순위는 중기예보를 기다리지 않으므로(12-13 rf-review I1) 늦게 온 중기예보는 render가 이 함수로 상자만 다시 그린다
+  function renderMidterm(applied) {
     const mid = $('#s3-midterm');
     if (applied && applied.mid !== undefined) {
-      mid.innerHTML = midtermHtml(applied.mid);
+      mid.innerHTML = midtermHtml(applied.mid, Boolean(applied.midPending));
       mid.hidden = false;
     } else {
       mid.replaceChildren();
@@ -1125,6 +1247,7 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
       renderNotices([]);
       renderLegend(null);
       renderForecastBoxes(null);
+      setUpcomingRoom(false);
       setStatus(GU_PROMPT, false, true);
       return;
     }
@@ -1146,6 +1269,7 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
         panel.clear();
         renderNotices([]);
         renderForecastBoxes(null);
+        setUpcomingRoom(false);
         // 앞선 구의 범례 카드·지도 이름·범례 아래 배치를 남기지 않는다(최종 검토 A4)
         renderLegend(null);
         $('#map').setAttribute('aria-label', MAP_LABEL.risk_gu);
@@ -1165,6 +1289,9 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     drawCells(map, state, cells, applied); // 끝에서 목록을 그리고, 목록이 구역 조건(cell_info)을 받는다
     drawn = { gu: state.gu, rain: state.rain };
     if (applied.failed) setStatus(forecastFailedText(applied.failed), true);
+    // 중기예보가 단기예보보다 늦으면(받는 중·3초 시간 제한) 끝나는 대로 4–7일 뒤 상자만 채운다. 그사이 다른 그리기가 시작됐으면(drawToken) 버린다.
+    // 같은 구·시나리오의 새 그리기는 같은 결과(applied)를 다시 쓰고 제 차례에 다시 채운다
+    applied.midPending?.then(() => { if (token === drawToken) renderMidterm(applied); });
   }
 
   return { render };

@@ -302,7 +302,7 @@ test('tab bar and sub-navs: labels, order from state TABS, intro labels equal th
   assert.deepEqual(intro.map(([, label]) => label),
     ['① 호우마다 다른 피해 지역', '② 현재 대응과 빈틈', '③ 지표', '④ 공간분석', '⑤ 예측·검증', '⑥ 강우 시나리오 분석', '⑦ 한계·시사점', '⑧ 참고문헌']);
   for (const [s, label] of intro) assert.equal(title(s), label, s);
-  assert.equal(title('s3'), '반지하 침수 사전 점검 순위');
+  assert.equal(title('s3'), '비 오기 전 반지하 점검·연락 순서'); // 12-13 사용자 결정(다가오는 비가 메인)
   assert.equal(title('s4'), '동별 현황');
 });
 
@@ -443,6 +443,8 @@ test('#s3 right column: fixed notices first, then the usage block; the zone pane
   assert.match(col, /^\s*<ul id="s3-fixed"/);
   assert.ok(at('<ul id="s3-fixed"') < at('<div class="usage">'));
   assert.ok(!col.includes('id="zone-panel"'), 'zone panel left the right column');
+  // 12-13: 권고 단계 상자·4–7일 뒤 상자는 지도 격자 위 "다가오는 비" 띠로 옮겼다(구역 카드 도킹이 오른쪽 칸을 감춰도 보이게)
+  for (const id of ['s3-action', 's3-midterm']) assert.ok(!col.includes(`id="${id}"`), `${id} left the right column`);
   const { sections } = pageParts(html);
   const [wrapAt, wrapEnd] = mapFrame(sections.s3);
   const s3At = (marker) => sections.s3.indexOf(marker);

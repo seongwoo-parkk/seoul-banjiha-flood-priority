@@ -7,7 +7,8 @@
 //   몫 합 + 강우 몫 = ln(순위 값) − 구 상수(시나리오에서도 막대 합 순서 = 화면 순위)
 // - 곱 줄 = exp(Σwhy/100 + 강우 몫): 표시용 정수 why에서 계산한다(막대 값끼리와 모순 없음)
 // - 막대 = 로그 척도(길이 ∝ |몫|), 축 반 폭 = 구 안 모든 구역 |몫|·|강우 몫| 최대를 ln 2 단위로 올린 값(축 끝 = ×2의 거듭제곱)
-// - 방사형 = 같은 6개 몫, 로그 반지름 50% × (1 + clamp(몫 ÷ ln 4, −1, 1)): ×1 = 반, ×4 이상 = 끝, ×0.25 이하 = 가운데(넘으면 속 빈 점)
+// - 방사형 = 같은 6개 몫, 로그 반지름 50% × (1 + clamp(몫 ÷ ln 2.5, −1, 1)): ×1 = 반, ×2.5 이상 = 끝, ×0.4 이하 = 가운데(넘으면 속 빈 점).
+//   꼭짓점 바깥에 짧은 이름(WHY_SHORT) + 실제 ×값(막대 보기와 같은 표기), 점·글자 색 = 올림 파랑·내림 회색·비슷 진한 회색(12-13 확대)
 // 문구 규칙(계획 Global Constraints): 명사형 개조식(isFormalLine), 내부 용어·"SHAP"·"때문" 없음, "침수 확률"은 "침수 확률 아님" 꼴만,
 // 몫 옆에 방향 낱말(가까움·낮음·오래됨 등)을 붙이지 않는다(몫 부호는 원값 방향과 같다는 보장이 없다. 원값은 이름표 숫자로만)
 import { esc } from './tablehtml.js';
@@ -40,16 +41,24 @@ export const WHY_TEXT = Object.freeze({
 /** 보기 전환 단추 글자(키 = 보기 이름, 첫 키가 기본 보기). */
 export const WHY_VIEWS = Object.freeze({ bar: '막대', radar: '방사형' });
 
-/** 방사형 아래 원 안내 한 줄. */
-export const RADAR_RINGS_TEXT = '점선 원 ×1 · 보조 원 ×0.5·×2 · 가운데 ×0.25 · 바깥 끝 ×4 · 범위 밖 = 속 빈 점(실제 값은 목록)';
+/** 방사형 꼭짓점 짧은 이름(WHY_LABELS 순). 긴 이름(흔적 거리 = 2010·2011년 침수흔적 거리)은 aria-label과 막대 보기에 그대로. */
+export const WHY_SHORT = Object.freeze(['상대 고도', '경사', '사용승인 연도', '지상 층수', '세대 수', '흔적 거리']);
+
+/**
+ * 방사형 아래 읽는 법 한 줄. "구 평균"은 담당자 탭 금지어 예외 구절("×1 = 조건 몫이 모두 구 평균인 경우") 안에서만 쓴다
+ * (브리프 꼴 "점선 원 = ×1(조건 몫이 …)"은 예외 구절 밖이라 copy.test에 걸린다)
+ */
+export const RADAR_GUIDE_TEXT = '점선 원 ×1 = 조건 몫이 모두 구 평균인 경우 · 바깥으로 뻗은 꼭짓점 = 이 구역 값을 올린 조건 · 안쪽 = 내린 조건 · 끝 = ×2.5 이상';
 
 const LN2 = Math.log(2);
-const LN4 = Math.log(4);
+const LN_EDGE = Math.log(2.5); // 방사형 끝 = ×2.5(가운데 = ×0.4)
 const SIMILAR = [0.95, 1.05]; // 이 범위의 ×배는 "비슷"(양 끝 포함)
-const AXIS_NUM = ['①', '②', '③', '④', '⑤', '⑥'];
 const UP_COLOR = '#2171b5'; // 높임(위험 파랑). 낮춤 색은 main.css(.zp-why-down = --vw-gray-60)
-const BAR = Object.freeze({ w: 64, h: 12, bar: 8 }); // 막대 칸 인라인 SVG(가운데 = ×1, main.css .zp-why-r 둘째 칸 64px)
-const RADAR = Object.freeze({ size: 160, r: 56, label: 13, font: 12 }); // 방사형 SVG(번호는 반지름 + 13px, 글자 12px)
+// 막대 칸 인라인 SVG: 폭 = 칸 폭 100%(main.css .zp-why-r 둘째 칸이 카드 폭에 맞춰 정함), 자리·길이는 % 단위(가운데 50% = ×1)
+const BAR = Object.freeze({ h: 12, bar: 8 });
+// 방사형 SVG 360×300: 바깥 반지름 105(= ×2.5). 꼭짓점 글자 두 줄(짧은 이름, ×값) 12px·줄 사이 14px, 원 끝에서 9px 바깥.
+// asc·desc = 12px 글자의 기준선 위·아래 높이(글자 자리 계산용), tick = 원 눈금 글자 11px. 옆 축 글자 폭(사용승인 연도 76px)이 들도록 가로를 넓혔다
+const RADAR = Object.freeze({ w: 360, h: 300, r: 105, gap: 9, font: 12, line: 14, asc: 10, desc: 3, tick: 11 });
 
 /** cell_info why 꼴인가: 정수 6개. */
 export function isWhy(why) {
@@ -63,6 +72,8 @@ function timesNum(x) {
   return x.toFixed(digits);
 }
 const isSimilar = (x) => x >= SIMILAR[0] && x <= SIMILAR[1];
+// 방사형 꼭짓점 색 구분(막대 보기 값 표기와 같은 규칙): "비슷"이면 same, 그 밖은 몫 부호
+const toneOf = (ln) => (isSimilar(Math.exp(ln)) ? 'same' : ln > 0 ? 'up' : 'down');
 
 /** 몫(ln)의 ×배 표기: exp(몫) 소수 1자리, 0.95–1.05는 "비슷". */
 export function timesText(ln) {
@@ -180,20 +191,37 @@ export function whyModel({ why, rain, scale, tags = [] }) {
 }
 
 /**
- * 방사형 좌표. 축 i는 12시에서 시계 방향 60°씩. 반지름 = r × 0.5 × (1 + clamp(몫 ÷ ln 4, −1, 1)), |몫| > ln 4면 clipped.
+ * 방사형 좌표. 축 i는 12시에서 시계 방향 60°씩. 반지름 = r × 0.5 × (1 + clamp(몫 ÷ ln 2.5, −1, 1)): ×1 = 반, ×2.5 = 끝, ×0.4 = 가운데,
+ * |몫| > ln 2.5면 clipped. tone = 꼭짓점 색 구분(막대 보기 값 표기와 같은 규칙: 0.95–1.05 = same, 그 위 = up, 그 아래 = down).
+ * labels = 꼭짓점 글자 두 줄(짧은 이름 기준선 y, ×값 기준선 y2)의 자리: 위·아래 축은 가운데 맞춤으로 원 위·아래, 옆 축은 축 끝에서 gap 바깥에
+ * 오른쪽 start·왼쪽 end(글자가 원 쪽으로 자라지 않게), 두 줄 묶음의 세로 가운데 = 축 끝 높이
  * @param {number[]} lns WHY_LABELS 순 몫(ln)
- * @param {{r?: number, cx?: number, cy?: number}} [o] 바깥 반지름(×4)과 가운데. 기본 SVG 160×160 가운데, 반지름 56
- * @returns {{points: Array<{x: number, y: number, clipped: boolean}>, rings: Array<{times: number, r: number, dashed: boolean}>}}
+ * @param {{r?: number, cx?: number, cy?: number}} [o] 바깥 반지름(×2.5)과 가운데. 기본 SVG 360×300 가운데, 반지름 105
+ * @returns {{cx: number, cy: number, r: number, points: Array<{x: number, y: number, clipped: boolean, tone: 'up'|'down'|'same'}>,
+ *   ends: Array<{x: number, y: number}>, labels: Array<{x: number, y: number, y2: number, anchor: 'start'|'middle'|'end'}>,
+ *   rings: Array<{times: number, r: number, dashed: boolean}>}}
  */
-export function radarModel(lns, { r = RADAR.r, cx = RADAR.size / 2, cy = RADAR.size / 2 } = {}) {
-  const radius = (ln) => r * 0.5 * (1 + Math.max(-1, Math.min(1, ln / LN4)));
-  const points = lns.map((ln, i) => {
+export function radarModel(lns, { r = RADAR.r, cx = RADAR.w / 2, cy = RADAR.h / 2 } = {}) {
+  const radius = (ln) => r * 0.5 * (1 + Math.max(-1, Math.min(1, ln / LN_EDGE)));
+  const dirs = lns.map((_, i) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / lns.length;
+    return [Math.cos(a), Math.sin(a)];
+  });
+  const points = lns.map((ln, i) => {
     const rho = radius(ln);
-    return { x: cx + rho * Math.cos(a), y: cy + rho * Math.sin(a), clipped: Math.abs(ln) > LN4 };
+    return { x: cx + rho * dirs[i][0], y: cy + rho * dirs[i][1], clipped: Math.abs(ln) > LN_EDGE, tone: toneOf(ln) };
+  });
+  const ends = dirs.map(([c, s]) => ({ x: cx + r * c, y: cy + r * s }));
+  const labels = dirs.map(([c, s], i) => {
+    if (Math.abs(c) < 1e-9) { // 위(12시)·아래(6시) 축
+      const y = s < 0 ? cy - r - RADAR.gap - RADAR.desc - RADAR.line : cy + r + RADAR.gap + RADAR.asc;
+      return { x: cx, y, y2: y + RADAR.line, anchor: 'middle' };
+    }
+    const y = ends[i].y - (RADAR.line + RADAR.desc - RADAR.asc) / 2;
+    return { x: ends[i].x + Math.sign(c) * RADAR.gap, y, y2: y + RADAR.line, anchor: c > 0 ? 'start' : 'end' };
   });
   const rings = [0.5, 1, 2].map((times) => ({ times, r: radius(Math.log(times)), dashed: times === 1 }));
-  return { points, rings };
+  return { cx, cy, r, points, ends, labels, rings };
 }
 
 const n2 = (v) => String(Math.round(v * 100) / 100);
@@ -201,14 +229,13 @@ const rowPlain = (r) => [r.label, r.tag, r.times].filter(Boolean).join(' ');
 const rainPlain = (m) => `${WHY_TEXT.rainLabel} ${m.rain.applied ? m.rain.times : WHY_TEXT.rainNone}`;
 const productLine = (m) => `${WHY_TEXT.productPrefix}${m.productTimes}${m.rain.applied ? WHY_TEXT.productTailRain : WHY_TEXT.productTail}`;
 
-// 막대 칸 인라인 SVG: 가운데 점선 = ×1, 높임은 오른쪽(파랑), 낮춤은 왼쪽(회색). 길이 = len × 반 폭
+// 막대 칸 인라인 SVG(칸 폭을 채움, 자리·길이는 칸 폭의 %): 가운데 점선 50% = ×1, 높임은 오른쪽(파랑), 낮춤은 왼쪽(회색). 길이 = len × 50%
 function barSvg(side, len) {
-  const half = BAR.w / 2;
-  const w = len * half;
-  const x = side === 'down' ? half - w : half;
-  return `<svg class="zp-why-svg" viewBox="0 0 ${BAR.w} ${BAR.h}" width="${BAR.w}" height="${BAR.h}" aria-hidden="true" focusable="false">`
-    + `<rect class="zp-why-bar zp-why-${side}" x="${n2(x)}" y="${(BAR.h - BAR.bar) / 2}" width="${n2(w)}" height="${BAR.bar}"/>`
-    + `<line class="zp-why-zero" x1="${half}" y1="0" x2="${half}" y2="${BAR.h}"/></svg>`;
+  const w = len * 50;
+  const x = side === 'down' ? 50 - w : 50;
+  return `<svg class="zp-why-svg" width="100%" height="${BAR.h}" aria-hidden="true" focusable="false">`
+    + `<rect class="zp-why-bar zp-why-${side}" x="${n2(x)}%" y="${(BAR.h - BAR.bar) / 2}" width="${n2(w)}%" height="${BAR.bar}"/>`
+    + `<line class="zp-why-zero" x1="50%" y1="0" x2="50%" y2="${BAR.h}"/></svg>`;
 }
 
 function barsHtml(m) {
@@ -220,31 +247,31 @@ function barsHtml(m) {
   return `<div class="zp-why-bars" role="img" aria-label="${esc(label)}">${rows}</div>`;
 }
 
+// 방사형(12-13 확대): 바깥 원(×2.5) → 보조 원 ×0.5·×2(옅은 실선)·×1 점선 → 축 6개 → 다각형(옅은 파랑 채움 + 파랑 선) → 원 눈금 글자(3시 방향)
+// → 꼭짓점 점(색 구분, 잘리면 속 빈 점) → 꼭짓점 글자(짧은 이름 + 실제 ×값, 점과 같은 색 구분). 옆 번호 목록은 없다(이름·값이 꼭짓점에 있다).
+// aria-label = 6개 긴 이름 + 실제 ×값(잘린 축은 범위 밖 표시)
 function radarHtml(m) {
-  const { points, rings } = radarModel(m.lns);
-  const c = RADAR.size / 2;
-  const axisText = (ln, i) => `${AXIS_NUM[i]} ${WHY_LABELS[i]} ${timesText(ln)}${Math.abs(ln) > LN4 ? WHY_TEXT.clipped : ''}`;
-  const label = `${WHY_TEXT.radarLabel}: ${m.lns.map(axisText).join(', ')}`;
-  const ends = m.lns.map((_, i) => {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3;
-    return { x: c + RADAR.r * Math.cos(a), y: c + RADAR.r * Math.sin(a), tx: c + (RADAR.r + RADAR.label) * Math.cos(a), ty: c + (RADAR.r + RADAR.label) * Math.sin(a) };
-  });
-  const svg = `<svg class="zp-why-spider" viewBox="0 0 ${RADAR.size} ${RADAR.size}" width="${RADAR.size}" height="${RADAR.size}" role="img" aria-label="${esc(label)}">`
-    + `<circle class="zp-why-edge" cx="${c}" cy="${c}" r="${RADAR.r}"/>`
-    + rings.map((g) => `<circle class="zp-why-ring${g.dashed ? ' zp-why-ring-1' : ''}" cx="${c}" cy="${c}" r="${n2(g.r)}"${g.dashed ? ' stroke-dasharray="3 2"' : ''}/>`).join('')
-    + ends.map((e) => `<line class="zp-why-axis" x1="${c}" y1="${c}" x2="${n2(e.x)}" y2="${n2(e.y)}"/>`).join('')
-    + `<polygon class="zp-why-area" points="${points.map((p) => `${n2(p.x)},${n2(p.y)}`).join(' ')}" fill="${UP_COLOR}" fill-opacity="0.15" stroke="${UP_COLOR}"/>`
-    + points.map((p) => `<circle class="zp-why-pt${p.clipped ? ' zp-why-clip' : ''}" cx="${n2(p.x)}" cy="${n2(p.y)}" r="${p.clipped ? 3.5 : 2.5}"/>`).join('')
-    + ends.map((e, i) => `<text x="${n2(e.tx)}" y="${n2(e.ty)}" font-size="${RADAR.font}" text-anchor="middle" dominant-baseline="central">${AXIS_NUM[i]}</text>`).join('')
+  const { cx, cy, r, points, ends, labels, rings } = radarModel(m.lns);
+  const label = `${WHY_TEXT.radarLabel}: ${m.lns.map((ln, i) => `${WHY_LABELS[i]} ${timesText(ln)}${points[i].clipped ? WHY_TEXT.clipped : ''}`).join(', ')}`;
+  const centre = `cx="${n2(cx)}" cy="${n2(cy)}"`;
+  const tspan = (x, y, t, cls) => `<tspan${cls ? ` class="${cls}"` : ''} x="${n2(x)}" y="${n2(y)}">${esc(t)}</tspan>`;
+  const svg = `<svg class="zp-why-spider" viewBox="0 0 ${RADAR.w} ${RADAR.h}" width="${RADAR.w}" height="${RADAR.h}" role="img" aria-label="${esc(label)}">`
+    + `<circle class="zp-why-edge" ${centre} r="${n2(r)}"/>`
+    + rings.map((g) => `<circle class="zp-why-ring${g.dashed ? ' zp-why-ring-1' : ''}" ${centre} r="${n2(g.r)}"${g.dashed ? ' stroke-dasharray="4 3"' : ''}/>`).join('')
+    + ends.map((e) => `<line class="zp-why-axis" x1="${n2(cx)}" y1="${n2(cy)}" x2="${n2(e.x)}" y2="${n2(e.y)}"/>`).join('')
+    + `<polygon class="zp-why-area" points="${points.map((p) => `${n2(p.x)},${n2(p.y)}`).join(' ')}" fill="${UP_COLOR}" fill-opacity="0.15" stroke="${UP_COLOR}"`
+    + ' stroke-width="1.5" stroke-linejoin="round"/>'
+    + rings.map((g) => `<text class="zp-why-tick" x="${n2(cx + g.r + 3)}" y="${n2(cy + 4)}" font-size="${RADAR.tick}">×${g.times}</text>`).join('')
+    + points.map((p) => `<circle class="zp-why-pt zp-why-${p.tone}${p.clipped ? ' zp-why-clip' : ''}" cx="${n2(p.x)}" cy="${n2(p.y)}" r="${p.clipped ? 4.5 : 4}"/>`).join('')
+    + labels.map((l, i) => `<text class="zp-why-vl zp-why-${points[i].tone}" data-why-axis="${i + 1}" x="${n2(l.x)}" y="${n2(l.y)}" text-anchor="${l.anchor}"`
+      + ` font-size="${RADAR.font}">${tspan(l.x, l.y, WHY_SHORT[i])}${tspan(l.x, l.y2, timesText(m.lns[i]), 'zp-why-vx')}</text>`).join('')
     + '</svg>';
-  const list = m.lns.map((ln, i) => `<li data-why-axis="${i + 1}"><span class="zp-why-num">${AXIS_NUM[i]}</span> ${esc(WHY_LABELS[i])} `
-    + `<span class="zp-why-x">${esc(timesText(ln))}${Math.abs(ln) > LN4 ? esc(WHY_TEXT.clipped) : ''}</span></li>`).join('');
-  return `<div class="zp-why-radar">${svg}<ol class="zp-why-axes">${list}</ol></div><p class="zp-why-rings">${esc(RADAR_RINGS_TEXT)}</p>`;
+  return `<div class="zp-why-radar">${svg}</div><p class="zp-why-guide">${esc(RADAR_GUIDE_TEXT)}</p>`;
 }
 
 /**
- * 색 근거 값 칸 HTML: 요약 줄 → 막대 6행 또는 방사형(+ 원 안내 줄) → 강우 몫 행 → 곱 줄 → 고정 단서 줄. 글자는 이스케이프한다.
- * 막대 행 표지 data-why-row="1"–"6"(|몫| 큰 순), 강우 행 data-why-rain, 방사형 축 목록 data-why-axis="1"–"6"(WHY_LABELS 순)
+ * 색 근거 값 칸 HTML: 요약 줄 → 막대 6행 또는 방사형(+ 읽는 법 줄) → 강우 몫 행 → 곱 줄 → 고정 단서 줄. 글자는 이스케이프한다.
+ * 막대 행 표지 data-why-row="1"–"6"(|몫| 큰 순), 강우 행 data-why-rain, 방사형 꼭짓점 글자 data-why-axis="1"–"6"(WHY_LABELS 순)
  * @param {ReturnType<typeof whyModel>} m
  * @param {'bar'|'radar'} view 모르는 값이면 막대
  */

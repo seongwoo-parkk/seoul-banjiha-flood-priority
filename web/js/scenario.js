@@ -165,7 +165,8 @@ export function priorityCells(risk, cells, dong) {
 export const OFFICIAL_RAIN_MM = 60;
 const PRESET_NAMES = { p2022: '과거 호우 재현 2022.8.8', p2025: '과거 호우 재현 2025.8.13' };
 const STORM_NAME = '가상 강우 집중';
-const FORECAST_NAMES = { h24: '기상청 예보 앞으로 24시간', all: '기상청 예보 일주일 내' };
+// all(12-13 사용자 결정, 기본): 1시간 단위 단기예보 약 3일 + 4–7일 뒤 중기예보 비 올 가능성(담당자 탭 금지어 "확률"을 피해 "강수확률" 대신 이 말)
+const FORECAST_NAMES = { h24: '기상청 예보 앞으로 24시간', all: '기상청 예보 앞으로 3일(4–7일은 비 올 가능성)' };
 const ASSUME_NAMES = { 40: '예보 가정(시연): 이틀 뒤 시간당 40mm', 60: '예보 가정(시연): 이틀 뒤 시간당 60mm' };
 
 const unknownRain = (rain) => new RangeError(`unknown rain choice: ${rain?.kind}`);

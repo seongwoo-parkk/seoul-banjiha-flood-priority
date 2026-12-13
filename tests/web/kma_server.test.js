@@ -122,7 +122,7 @@ test('gridMaxima: h24 and all from now, 3-hour code rows ignored, unparsed count
   assert.equal(m.unparsed, 1);                                                               // '눈' 1행. 3시간 정성 코드 '비' 4행은 세지 않음
   const pcp2 = (i) => ({ 1: '50.0mm 이상', 10: '30.0~50.0mm' })[i] ?? '1mm 미만';
   const m2 = gridMaxima(makeItems('20261207', '0500', 60, 127, { pcp: pcp2 }), kst(2026, 12, 7, 7, 30));
-  assert.equal(m2.all.mm, 40);                                                                // 일주일 내도 지난 시각은 넣지 않음
+  assert.equal(m2.all.mm, 40);                                                                // 앞으로 3일(all)도 지난 시각은 넣지 않음
   assert.equal(m2.h24.mm, 40);
   const dry = gridMaxima(makeItems('20261207', '0500', 60, 127), kst(2026, 12, 7, 7, 30));
   assert.deepEqual(dry.h24, { mm: 0, raw: '강수없음', at: '2026-12-07T07:00+09:00' });        // 같은 값이면 이른 시각

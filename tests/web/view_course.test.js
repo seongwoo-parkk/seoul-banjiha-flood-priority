@@ -375,7 +375,9 @@ test('R2 minimum API-key row says where the forecast key lives', () => {
   assert.deepEqual(rows[0].where.map((w) => w.href), [`${GITHUB}README.md#서비스-구조`, `${GITHUB}README.md#실행-방법`]);
   // 조작 기능 행에 기상청 예보·예보 가정 시나리오, 저장소 행에 functions/ 배포
   const ops = COURSE_ROWS.find((r) => r.group === 'R2' && r.criterion.startsWith('정적 보고서가 아니라'));
-  assert.ok(ops.response.includes('강우 시나리오(기상청 예보 앞으로 24시간·일주일 내 · 예보 가정(시연) 2개 · 과거 호우 재현 2개 · 가상 강우 집중)'), ops.response);
+  // 12-13: 담당자 탭 메뉴 이름(기본 = 앞으로 3일)을 그대로 옮긴다
+  assert.ok(ops.response.includes('강우 시나리오(기상청 예보 앞으로 3일(4–7일은 비 올 가능성)·기상청 예보 앞으로 24시간 · 예보 가정(시연) 2개 · 과거 호우 재현 2개 · 가상 강우 집중)'), ops.response);
+  assert.doesNotMatch(ops.response, /일주일/);
   const repo = COURSE_ROWS.find((r) => r.group === 'R2' && r.criterion.startsWith('코드·데이터 처리 과정'));
   assert.ok(repo.response.includes('main 브랜치의 web/ 폴더(화면)와 functions/ 폴더(예보 중계 서버 함수)를 Pages가 배포'), repo.response);
   assert.match(repo.plain, /functions\//);
@@ -386,7 +388,7 @@ test('R5 excellence scenario row reflects the forecast input and links the ⑥-5
   const rows = COURSE_ROWS.filter((r) => r.group === 'R5' && r.level === '우수' && r.criterion.startsWith('예측 결과로 시나리오 분석'));
   assert.equal(rows.length, 1);
   assert.equal(rows[0].response, '강우 시나리오 분석: 구 전체 강우량별 지수 변화 · 구 안 순서 안정성 · 집계 방식 비교 · 강우 구간별 과거 기록 비율(⑥) · '
-    + '담당자 탭 강우 시나리오에 기상청 단기·중기예보 입력(앞으로 24시간 · 일주일 내) → 예보 강우로 구역 순위·점검 단계를 다시 매기고 예보 최대 1시간 강수량에 따라 '
+    + '담당자 탭 강우 시나리오에 기상청 단기·중기예보 입력(앞으로 3일(4–7일은 비 올 가능성) · 앞으로 24시간) → 예보 강우로 구역 순위·점검 단계를 다시 매기고 예보 최대 1시간 강수량에 따라 '
     + '권고 단계와 제안 점검 범위(상위 10·20%) 표시(⑥-5) · 시연용 예보 가정(시간당 40·60mm), 과거 호우 재현 2개, 가상 강우 집중 · '
     + '단서: 예보 격자 5km라 구 안 강우 차이는 작음, 서울 전체 같은 비(예보 가정)는 구 안 순서가 거의 그대로');
   assert.equal(rows[0].caveat, '예보 격자 5km라 구 안 강우 차이는 작음 · 서울 전체 같은 비(예보 가정)는 구 안 순서가 거의 그대로');

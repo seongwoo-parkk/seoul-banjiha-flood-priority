@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { GRIDS } from '../../functions/_lib/grids.js';
 import {
   FORECAST_PARTS, ForecastError, fetchForecast, fetchMidterm, idwMm, nearestGrid, syntheticForecast, actionLevel, rateFor, kstOf,
-  ratePct, ratePctMax,
+  ratePct, ratePctMax, FORECAST_TIMEOUT_MS, MIDTERM_TIMEOUT_MS,
 } from '../../web/js/forecast.js';
 
 const COORDS = JSON.parse(readFileSync(new URL('../../web/data/kma_grids.json', import.meta.url), 'utf8')).grids;
@@ -100,6 +100,67 @@ test('fetchForecast reuses the result in the page; a failure is kept for 60 s, t
   await assert.rejects(fetchMidterm(mid.fetchFn, '/api/midterm'));
   await assert.rejects(fetchMidterm(mid.fetchFn, '/api/midterm'));
   assert.equal(mid.n, 1);
+});
+
+// 12-13 rf-review I1: 브라우저 쪽 시간 제한. 기본 화면이 예보를 기다리므로 느리거나 멈춘 응답에 지도가 비지 않게 한다.
+// 단기예보 = 묶음 16개 전체 10초, 중기예보 = 3초. 넘으면 요청을 끊고(AbortController) "예보 서버 응답 시간 초과"로 실패한다(실패 60초 기억은 그대로).
+// 늦게 온 응답은 결과를 바꾸지 않는다. 시간 안의 응답은 지금과 같다
+const flush = () => new Promise((r) => { setImmediate(r); });
+const TIMEOUT_REASON = '예보 서버 응답 시간 초과';
+test('fetchForecast gives up after 10 s and aborts every part request; a late answer changes nothing', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal(FORECAST_TIMEOUT_MS, 10_000);
+  const signals = [];
+  const late = [];
+  const hang = (u, init) => { signals.push(init?.signal); return new Promise((res) => { late.push(() => res(jsonRes(serverPart(0)))); }); };
+  let out = null;
+  const p = fetchForecast(hang, '/api/forecast', COORDS).then(() => { out = 'ok'; }, (e) => { out = e; });
+  await flush();
+  assert.equal(signals.length, 16);
+  assert.ok(signals.every((s) => s instanceof AbortSignal && !s.aborted));
+  t.mock.timers.tick(FORECAST_TIMEOUT_MS - 1);
+  await flush();
+  assert.equal(out, null);                                                                     // 10초 전에는 기다린다
+  t.mock.timers.tick(1);
+  await p;
+  assert.ok(out instanceof ForecastError && out.reason === TIMEOUT_REASON, String(out));
+  assert.ok(signals.every((s) => s.aborted));                                                // 요청을 끊는다
+  for (const f of late) f();                                                                  // 늦게 온 응답
+  await flush();
+  await assert.rejects(fetchForecast(hang, '/api/forecast', COORDS), (e) => e.reason === TIMEOUT_REASON); // 60초 동안 같은 실패
+  assert.equal(signals.length, 16);                                                          // 다시 받지 않음
+  // 본문이 멈춰도(머리만 옴) 같은 시간 제한
+  const stuckBody = async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) });
+  const q = assert.rejects(fetchForecast(stuckBody, '/api/forecast', COORDS), (e) => e.reason === TIMEOUT_REASON);
+  await flush();
+  t.mock.timers.tick(FORECAST_TIMEOUT_MS);
+  await q;
+});
+
+test('fetchMidterm gives up after 3 s; answers in time are unchanged and leave no timer behind', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal(MIDTERM_TIMEOUT_MS, 3_000);
+  let signal = null;
+  const hang = (u, init) => { signal = init?.signal; return new Promise(() => {}); };
+  let out = null;
+  const p = fetchMidterm(hang, '/api/midterm').then(() => { out = 'ok'; }, (e) => { out = e; });
+  await flush();
+  t.mock.timers.tick(MIDTERM_TIMEOUT_MS - 1);
+  await flush();
+  assert.equal(out, null);
+  t.mock.timers.tick(1);
+  await p;
+  assert.ok(out instanceof ForecastError && out.reason === TIMEOUT_REASON, String(out));
+  assert.equal(signal.aborted, true);
+  // 시간 안에 오면 지금과 같고(신호를 넘긴다), 시간 제한 타이머는 정리된다(늦게 터져도 결과가 바뀌지 않는다)
+  const body = { tmFc: '2026-12-06T18:00+09:00', days: [{ date: '2026-12-11', am: { pop: 30, wf: '흐림' }, pm: { pop: 60, wf: '흐리고 비' } }] };
+  const okFn = async (u, init) => { assert.ok(init?.signal instanceof AbortSignal); return jsonRes(body); };
+  assert.deepEqual(await fetchMidterm(okFn, '/api/midterm'), body);
+  const { fetchFn } = fakeServer();
+  assert.equal((await fetchForecast(fetchFn, '/api/forecast', COORDS)).grids.length, 32);
+  t.mock.timers.tick(FORECAST_TIMEOUT_MS * 2);
+  await flush();
+  assert.equal((await fetchForecast(fetchFn, '/api/forecast', COORDS)).grids.length, 32);    // 같은 결과를 다시 쓴다(실패로 바뀌지 않음)
 });
 
 test('mixed issue times use the oldest', async () => {

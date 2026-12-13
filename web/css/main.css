@@ -116,7 +116,7 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .caution ul { margin: 0; padding-left: 1.1em; font-size: 14px; line-height: 1.6; }
 .caution li { margin: 1px 0; }
 
-/* ③: 지도 왼쪽, 오른쪽 칸은 고정 안내 → 사용 시점. 구역 상세는 지도 틀(.map-wrap) 안의 지도 위 카드(아래 .zone-panel) */
+/* ③: 지도 왼쪽, 오른쪽 칸은 고정 안내 → 사용 시점. 구역 상세 카드는 DOM은 지도 틀(.map-wrap) 안이고, 넓은 화면에서는 오른쪽 칸 자리에 뜬다(아래 .zone-panel) */
 .s3-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 16px; }
 .ctl-row { margin-bottom: 8px; }
 .map-wrap { position: relative; }
@@ -127,8 +127,12 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 /* 가상 강우 집중 입력(#s3-storm-input)이 열리면 입력 칸·알림·지도 색 보기만큼 지도 위가 약 170px 더 내려간다. 그만큼 지도를 줄여
    1536×864에서도 지도 아래 끝이 첫 화면 안에 들게 한다(F16 캡처. 지도 크기가 바뀌면 view_scenario가 공개 구역 범위에 다시 맞춘다).
    좁은 화면(900px 이하)은 입력이 지도 위에 쌓여 첫 화면에 지도를 다 넣지 못하므로 아래 @media의 높이를 그대로 쓴다 */
+/* 다가오는 비 띠(12-13)가 보이는 그리기(view_scenario가 #s3에 upcoming-on을 단다)에서는 띠 자리만큼 지도를 조금 줄인다. 단 띠 때문에 지도를 480px
+   밑으로 줄이지 않는다(12-13 후속 판정: 1536×864에서는 쪽이 스크롤되어도 된다). 2026-12-13 Chrome 실측(띠 접힘, 앞으로 3일 권고 단추 있음 117px):
+   1536×864 지도 480px(위 376 · 아래 856), 1920×1080 680px(위 376 · 아래 1056). 접힌 상자를 펼치면 띠가 늘고 쪽이 스크롤된다 */
 @media (min-width: 901px) {
   #s3:has(#s3-storm-input:not([hidden])) .map { height: calc(100vh - 440px); min-height: 360px; }
+  #s3.upcoming-on .map { height: calc(100vh - 400px); min-height: 480px; }
 }
 /* 강우 시나리오 표지(화면 v3 §6.1): 지도 위 오른쪽 위의 흰 카드 + 왼쪽 --vw-primary 4px 띠, 그림자. 높이 30px(위 10px부터 40px까지)라
    공개 칸 맞춤의 위 여백 44px(view_scenario FIT_CELLS) 안이다. 확대·축소 단추는 오른쪽 아래라 표지 폭은 지도 폭에서 좌우 10px만 뺀다 */
@@ -151,14 +155,55 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .how-box > summary { width: max-content; max-width: 100%; cursor: pointer; font-size: 1.1rem; font-weight: 700; }
 .how-box > summary:focus-visible { outline: 2px solid var(--vw-primary); outline-offset: 2px; }
 .how-box[open] > summary { margin-bottom: 8px; }
-/* ③ 권고 단계 상자·4–7일 뒤 상자(예보 Task 5, 기상청 예보·예보 가정을 적용했을 때만): 사용 시점 아래, 테두리 상자(모서리는 카드와 같은 8px).
-   제안 범위 단추는 구역 상세 단추(.zp-actions button)와 같은 모양이다(수정 1회차 시각 검토 M3, 아래 .zp-actions 규칙에 함께 적는다) */
+/* ③ 권고 단계 상자·4–7일 뒤 상자(예보 Task 5, 기상청 예보·예보 가정을 적용했을 때만): 테두리 상자(모서리는 카드와 같은 8px).
+   제안 범위 단추는 구역 상세 단추(.zp-actions button)와 같은 모양이다(수정 1회차 시각 검토 M3, 아래 .zp-actions 규칙에 함께 적는다).
+   12-13부터 두 상자는 아래 다가오는 비 띠 안이고, 띠 안에서는 띠 테두리 하나만 둔다(.upcoming .action-box) */
 .action-box, .midterm-box { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--vw-primary); border-radius: 8px; }
 .action-box p, .midterm-box p { margin: 0 0 4px; }
 .action-title, .midterm-title { font-weight: 700; }
 .action-box button { margin: 4px 0 8px; }
 .action-rate { color: var(--ink); }
 .midterm-days { margin: 0 0 4px; padding-left: 1.4em; }
+/* ③ 다가오는 비 띠(12-13 사용자 결정: 다가오는 비가 이 화면의 메인): 입력 줄 아래·지도 격자(.s3-grid) 위 전폭. 흰 카드 + 왼쪽 --vw-primary 4px 띠(지도 위
+   시나리오 표지와 같은 꼴). 머리 줄(굵게) → 근거 줄(흐림) → 권고 단계 상자(왼쪽 3) | 4–7일 뒤 상자(오른쪽 2, 아래 지도·오른쪽 칸과 같은 비, 가는 세로선).
+   권고 상자의 제안 범위 줄·단추·단추 안내는 한 줄에 두고(넓으면), 단계 기준·강도 안내·설명 줄은 그 아래 전폭 줄이다.
+   구역 카드가 오른쪽 칸 자리에 떠도(#s3.zone-docked는 .s3-grid > .panel만 감춘다) 띠는 .s3-grid 밖이라 그대로 보인다 */
+.upcoming {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; margin: 0 0 12px; padding: 8px 14px;
+  border: 1px solid var(--line); border-left: 4px solid var(--vw-primary); border-radius: 8px; background: var(--surface);
+}
+/* 머리 줄과 근거 줄은 자리가 있으면 한 줄(띠 높이를 줄여 지도가 첫 화면에 들게), 좁으면 근거 줄이 다음 줄로 */
+.upcoming-head { flex: 0 1 auto; margin: 0; color: var(--ink); font-size: 1.05rem; font-weight: 700; line-height: 1.45; word-break: keep-all; }
+.upcoming-sub { flex: 0 1 auto; margin: 0; color: var(--muted); font-size: 0.85rem; }
+/* 12-13 후속(띠를 낮게, 목표 1536×864에서 130px 이하): 권고 상자는 범위 줄·적용 단추·단추 안내만 펼쳐 두고 단계 기준·강도 안내·설명 줄은 접힌 상자
+   (.action-more, 요약 "예보 기준·강도 안내", 기본 접힘). 4–7일 뒤 상자는 같은 줄을 촘촘히: 줄 사이를 줄이고 날짜 줄을 자리가 있으면 두 열로 */
+/* 4–7일 뒤 상자 칸 = 내용 폭(넓은 화면에서 날짜 줄 두 열, 띠의 58%까지), 권고 상자 칸 = 나머지(범위 줄이 좁으면 단추 안내가 다음 줄로) */
+.upcoming-body {
+  display: grid; flex: 1 0 100%; grid-template-columns: minmax(0, 1fr) fit-content(58%); gap: 4px 16px; margin-top: 4px;
+  font-size: 0.85rem; line-height: 1.35;
+}
+.upcoming-body:has(> #s3-midterm[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.upcoming .action-box, .upcoming .midterm-box { margin: 0; padding: 0; border: 0; border-radius: 0; }
+.upcoming .action-box { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; column-gap: 12px; }
+.upcoming .action-box > * { flex: 1 0 100%; }
+.upcoming .action-box > .action-line, .upcoming .action-box > button, .upcoming .action-box > button + .note { flex: 0 1 auto; }
+.upcoming .action-box p { margin: 0 0 2px; }
+.upcoming .action-box button { margin: 0 0 2px; }
+.upcoming .action-box > button + .note { margin: 0 0 2px; }
+.upcoming .action-more > summary { width: max-content; max-width: 100%; color: var(--vw-primary); font-weight: 500; cursor: pointer; }
+.upcoming .action-more > summary:focus-visible { outline: 2px solid var(--vw-primary); outline-offset: 2px; }
+.upcoming .action-more[open] > summary { margin-bottom: 2px; }
+.upcoming .midterm-box { padding-left: 16px; border-left: 1px solid var(--line); font-size: 0.8rem; line-height: 1.3; }
+.upcoming .midterm-box p { margin: 0 0 1px; }
+.upcoming .midterm-box .note { margin: 1px 0 0; }
+.upcoming .midterm-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 1200px) {
+  .upcoming .midterm-days { grid-template-columns: repeat(2, minmax(0, max-content)); }
+}
+@media (max-width: 900px) {
+  .upcoming-body { grid-template-columns: minmax(0, 1fr); }
+  .upcoming .midterm-box { padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+}
 .nowrap { white-space: nowrap; } /* 한 덩어리로 줄을 바꾸지 않는 말(예: "사전 점검·연락", 가운뎃점이 줄 머리에 오지 않게) */
 /* 범례 카드(화면 v3 §6.1 브이월드식, ①③④ 같은 모양): 흰 바탕, 모서리 8px, 그림자 --vw-shadow, 제목 13px/500, 칸 견본 14×14.
    카드는 내용 폭만큼이다. 채우기 전(빈 요소)에는 숨는다(③ 순위를 매기지 못한 그리기·대상 구 선택 전, view_scenario.renderLegend) */
@@ -184,8 +229,8 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
    목록 두 개를 한 열로 쌓고 폭을 250px로 묶어(긴 줄은 낱말 사이에서 바뀐다) 카드를 좁게 둔다(가로로 넓은 지도에서 왼쪽 여백이 줌을 덜 깎는다).
    공개 칸 맞춤은 카드 자리를 비키고, 카드를 띄우면 줌이 0.25보다 많이 줄어드는 구·창에서는 view_scenario가 지도 틀에 legend-below를 달아
    카드를 지도 아래에 둔다(수정 1·2회차. LEGEND_ROOM·LEGEND_MAX_ZOOM_LOSS·cellFitPlan이 legend-below 없는 상태의 position absolute를 보고 정한다).
-   쌓는 순서 900: Leaflet 지도 판(타일·구역·말풍선, 400)보다 위, 지도 조작 단추·시나리오 표지(1000)보다 아래. 지도 위에 여는 구역 상세 카드는
-   이보다 위에 둔다. 지도가 낮으면 카드 안에서 스크롤한다.
+   쌓는 순서 900: Leaflet 지도 판(타일·구역·말풍선, 400)보다 위, 지도 조작 단추·시나리오 표지(1000)보다 아래. 구역 상세 카드(1010, 넓은 화면은
+   오른쪽 칸 자리)는 이보다 위다. 지도가 낮으면 범례 카드 안에서 스크롤한다.
    그보다 좁은 화면(지도 폭 약 670px 미만)과 legend-below에서는 지도 바로 아래 카드이고 목록 두 개를 나란히 둔다(카드가 낮다) */
 .legend .sw-gu { width: 34px; } /* 구 경계 선 견본: 점검 범위 견본(34px)과 글자 줄을 맞춘다 */
 @media (min-width: 1200px) {
@@ -244,8 +289,10 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .copy-status { min-height: 1.5em; margin: 4px 0 0; }
 .copy-fallback { display: block; width: 100%; max-width: 900px; margin-top: 4px; font: inherit; font-size: 0.85rem; }
 /* ③ 구역 상세 카드(view_panel.js, 화면 v3 §6.1 브이월드식 팝업. 2026-12-06 map.vworld.kr basic.css 측정값만 쓰고 그림·아이콘·글꼴 파일은 쓰지 않는다).
-   넓은 화면(901px 이상): 지도 틀(.map-wrap) 안의 지도 위 카드. view_panel.placeCard가 누른 구역 옆에 두고(inline left·top), 최대 높이를 지도 높이의
-   85%로 준다(inline max-height, 설명 Task 3이 70%에서 올림. 아래 left·top 8px·max-height 85%는 계산 전 기본값). 너비 280–400px, 넘친 내용은 카드 안(.zp-body)에서 스크롤한다.
+   넓은 화면(901px 이상): 오른쪽 칸 자리에 고정(도킹, 사용자 결정 12-13: 지도 위 카드가 로드뷰 창·범례 띠와 함께 지도 대부분을 덮었다). DOM은 지도 틀
+   (.map-wrap) 안 그대로이고, view_panel이 잰 오른쪽 칸 왼쪽·지도 위 끝·오른쪽 칸 폭(최대 560px)·지도 높이를 inline left·top·width·max-height로 준다
+   (아래 left·top·width·max-height는 계산 전 기본값: 지도 틀 오른쪽 + .s3-grid 칸 사이 16px, 폭 = 지도 칸의 2/3(3fr:2fr)). 넘친 내용은 카드 안(.zp-body)에서
+   스크롤한다. 카드가 떠 있는 동안 오른쪽 칸 원래 내용은 감춘다(#s3.zone-docked).
    쌓는 순서 1010: 범례 카드(900), 지도 조작 단추·시나리오 표지(1000) 위, 로드뷰 미니 창(1015) 아래. 좁은 화면(900px 이하)은 아래 @media의 화면 아래 시트다.
    모양: 흰 바탕, 모서리 8px, 그림자 → 제목 줄(높이 40px, 아래 --vw-gray-10 선, 왼쪽 16px, 제목 15px/500, 닫기 32×32. ✕는 CSS 선 두 개) →
    소재지 요약 상자(--vw-primary-05, 모서리 4px, 여백 8px, 꼬리표 흰 11px·모서리 3px: 도로명 --vw-primary, 법정동 --vw-gray. 수정 1회차 Important 5:
@@ -258,14 +305,12 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 }
 @media (min-width: 901px) {
   .zone-panel {
-    position: absolute; left: 8px; top: 8px; z-index: 1010;
-    width: clamp(280px, 24vw, 400px); max-width: calc(100% - 16px); max-height: 85%;
+    position: absolute; left: calc(100% + 16px); top: 0; z-index: 1010;
+    width: calc(100% * 2 / 3); max-width: 560px; max-height: 100%;
   }
-  /* 연 구역이 지도 밖으로 끌려 나갔을 때(zp-away)·확대·축소 애니메이션 동안(zp-zooming)은 카드를 감춘다(view_panel place). 열린 상태와
-     초점은 그대로라 투명·클릭 통과로만 감춘다(구역이 돌아오거나 애니메이션이 끝나면 다시 보인다) */
-  .zone-panel.zp-away, .zone-panel.zp-zooming { opacity: 0; pointer-events: none; }
-  /* 감춘 카드(zp-away)는 Tab 순서에서도 뺀다(최종 검토 A5). 초점이 카드 안에 있으면 남겨 초점을 잃지 않는다. 확대·축소 중(zp-zooming)은 투명만 */
-  .zone-panel.zp-away:not(:focus-within) { visibility: hidden; }
+  /* 카드가 오른쪽 칸 자리에 떠 있는 동안(view_panel이 #s3에 zone-docked를 단다) 오른쪽 칸 원래 내용(고정 안내·사용 시점·산정 방법·권고 상자)을 감춘다.
+     visibility라 칸 크기·배치는 그대로이고 화면·Tab 순서·읽기에서만 빠진다. 카드를 닫으면(✕·Esc·구 변경) 다시 보인다 */
+  #s3.zone-docked .s3-grid > .panel { visibility: hidden; }
 }
 .zp-head { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--vw-gray-10); }
 .zone-panel .zp-title {
@@ -322,9 +367,10 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .zp-row .zp-how:hover { background: var(--vw-primary-05); }
 .zp-row .zp-how:focus-visible { outline: 2px solid var(--vw-primary); outline-offset: 2px; }
 /* 색 근거 행(설명 Task 3, view_panel.js 행 + why.js 값 칸): 전폭 행. 머리 줄(제목 12px/600 · ×1 정의 11px · 막대|방사형 전환 단추 높이 20px) 아래
-   값 칸에 요약 줄 → 막대 6행(이름 + 원값 이름표 11px | 막대 칸 인라인 SVG 64×12: 가운데 점선 = ×1, 높임 #2171b5 오른쪽, 낮춤 --vw-gray-60 왼쪽 |
-   ×값) 또는 방사형(SVG 160×160 + 축 목록, 글자 12px) → 강우 몫 행 → 곱 줄·단서 줄(11px). 막대 행은 한 줄(16px)이고 넘치는 이름표는 말줄임
-   (전체 값은 aria-label). 카드 첫 화면(1536×864: 최대 높이 457px) 안에 막대 6행·강우·곱·단서가 들도록 줄 높이를 16px로 묶는다 */
+   값 칸에 요약 줄 → 막대 6행(이름 + 원값 이름표 11px | 막대 칸 인라인 SVG(높이 12, 폭 = 칸 폭: 가운데 점선 = ×1, 높임 #2171b5 오른쪽,
+   낮춤 --vw-gray-60 왼쪽) | ×값) 또는 방사형(SVG 360×300, 꼭짓점 글자 12px) + 읽는 법 줄 → 강우 몫 행 → 곱 줄·단서 줄(11px). 막대 행은 한 줄(16px)이고
+   넘치는 이름표는 말줄임(전체 값은 aria-label). 카드 첫 화면 안에 막대 6행·강우·곱·단서가 들도록 줄 높이를 16px로 묶는다.
+   막대 칸 폭(12-13 확대) = 값 칸 폭의 35%(64–200px): 오른쪽 칸에 붙은 카드(1536×864·1920×1080, 값 칸 내용 516px)에서 약 180px, 좁은 카드에서도 64px 이상 */
 .zp-row.zp-why { grid-template-columns: minmax(0, 1fr); }
 .zp-row.zp-why dt { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 3px 6px; }
 .zp-why-base { color: var(--muted); font-size: 11px; font-weight: 400; letter-spacing: -0.2px; }
@@ -339,14 +385,14 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .zp-why-switch button:focus-visible { outline: 2px solid var(--vw-primary); outline-offset: 1px; }
 .zp-row.zp-why dd { padding: 3px 6px 4px; line-height: 16px; }
 .zp-why-sum { margin: 0 0 2px; font-weight: 600; }
-.zp-why-r { display: grid; grid-template-columns: minmax(0, 1fr) 64px 36px; column-gap: 6px; align-items: center; min-height: 16px; }
+.zp-why-r { display: grid; grid-template-columns: minmax(0, 1fr) clamp(64px, 35%, 200px) 36px; column-gap: 6px; align-items: center; min-height: 16px; }
 /* 이름 칸: 원값 이름표가 먼저 줄고(말줄임), 그래도 모자라면(카드 폭 280px 쪽) 조건 이름도 말줄임. 1536×864·1920×1080 카드에서는 조건 이름·
    강우 몫 이름이 잘리지 않는다. 행 전체 글자는 행 title과 막대 묶음 aria-label에 있다 */
 .zp-why-n { display: flex; gap: 4px; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
 .zp-why-l { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .zp-why-n > .zp-why-t { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .zp-why-t { color: var(--muted); font-size: 11px; line-height: 1; } /* 줄 높이 1: 11px 글자가 16px 행을 늘리지 않게 */
-.zp-why-svg { display: block; }
+.zp-why-svg { display: block; width: 100%; height: 12px; }
 .zp-why-x { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .zp-why-rain { margin-top: 2px; padding-top: 2px; border-top: 1px dashed var(--vw-gray-10); }
 .zp-why-none { grid-column: 2 / 4; color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; }
@@ -355,19 +401,26 @@ fieldset.ctl > legend { float: left; margin-right: 12px; padding: 0; }
 .zp-why-zero { stroke: var(--vw-gray); stroke-width: 1; stroke-dasharray: 2 2; }
 .zp-why-prod { margin: 2px 0 0; font-size: 11px; line-height: 15px; }
 .zp-why-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
-/* 방사형: SVG 160×160(왼쪽) + 축 이름 목록(①–⑥, 실제 ×값). 원: ×4 끝(옅은 실선), ×0.5·×2 보조(옅은 실선), ×1 점선. 잘린 꼭짓점 = 속 빈 원 */
-.zp-why-radar { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
-.zp-why-spider { display: block; flex: none; }
+/* 방사형(12-13 확대): SVG 360×300을 값 칸 가운데에 원래 크기로(좁은 화면 시트에서는 폭에 맞춰 줄어든다). 바깥 반지름 105 = ×2.5, 가운데 = ×0.4.
+   원: ×2.5 끝·×0.5·×2 보조(옅은 실선), ×1 점선(진한 회색). 꼭짓점 바깥 글자 = 짧은 이름 + 실제 ×값(값 줄 굵게). 꼭짓점 점·글자 색: 올림 #2171b5,
+   내림 --vw-gray-60, 비슷 --vw-gray. 잘린 꼭짓점 = 속 빈 점 + 같은 색 테두리. 원 눈금 글자(3시 방향) 11px, 흰 테두리로 다각형 선 위에서도 읽힌다 */
+.zp-why-radar { margin-top: 4px; }
+.zp-why-spider { display: block; width: min(100%, 360px); height: auto; margin: 0 auto; }
 .zp-why-spider text { fill: var(--vw-gray); font-size: 12px; }
+.zp-why-spider .zp-why-vx { font-weight: 600; }
+.zp-why-spider .zp-why-tick {
+  fill: var(--muted); font-size: 11px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round;
+}
 .zp-why-edge, .zp-why-ring { fill: none; stroke: var(--vw-gray-10); stroke-width: 1; }
 .zp-why-ring.zp-why-ring-1 { stroke: var(--vw-gray); }
 .zp-why-axis { stroke: var(--vw-gray-10); stroke-width: 1; }
-.zp-why-pt { fill: #2171b5; }
-.zp-why-pt.zp-why-clip { fill: var(--surface); stroke: #2171b5; stroke-width: 1.5; }
-.zp-why-axes { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; }
-.zp-why-axes li + li { margin-top: 2px; }
-.zp-why-num { color: var(--vw-gray); }
-.zp-why-rings { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 15px; }
+.zp-why-spider .zp-why-up { fill: #2171b5; }
+.zp-why-spider .zp-why-down { fill: var(--vw-gray-60); }
+.zp-why-spider .zp-why-same { fill: var(--vw-gray); }
+.zp-why-spider .zp-why-pt.zp-why-clip { fill: var(--surface); stroke-width: 2; }
+.zp-why-pt.zp-why-clip.zp-why-up { stroke: #2171b5; }
+.zp-why-pt.zp-why-clip.zp-why-down { stroke: var(--vw-gray-60); }
+.zp-why-guide { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 15px; }
 /* 단추 줄: 구역 문안 복사 + 거리 사진 새 창 링크 2개(로드뷰 Task 5a, 모든 폭, view_panel.js가 채움). 링크는 아래 단추와 같은 테두리 꼴,
    카드가 좁으면 다음 줄로. 그 아래 안내 한 줄(외부 지도·구역 가운데 좌표)은 근거 글처럼 작고 흐리게 */
 .zp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
@@ -844,9 +897,9 @@ body.tiles-off .leaflet-container { background: #fafafa; }
 
 /* 로드뷰 미니 창(로드뷰 Task 5b, roadview.js): 넓은 화면에서 구역을 고르면 지도(#map) 오른쪽 아래에 뜬다. 아래 120px = 출처란(약 18px) + 확대·축소 단추
    묶음(여백 10 + 81px) 위, 띠 범례(아래 26px + 최대 4줄 약 84px) 위. 작게 320×200 ↔ 크게(rv-big) 지도 폭·높이 50%(크기 조절 손잡이 없음).
-   쌓는 순서 1015(Ruling 24 개정): 지도 조작 단추·시나리오 표지(1000)·구역 카드(1010) 위, 좁은 화면 시트(1100) 아래. 작은 창은 카드 자리 계산의
-   단단한 장애물, 크게 보기는 무른 장애물이라(view_panel placeCard) 카드가 비키지 못해 겹치면 두 크기 모두 창이 카드 위다(창 안 카카오 로고·저작권
-   표시를 카드가 가리지 않는다). 단추는 오른쪽 위 둥근 어두운 원(로고·저작권 표시는 로드뷰 왼쪽 아래라 가리지 않는다).
+   쌓는 순서 1015(Ruling 24 개정): 지도 조작 단추·시나리오 표지(1000)·구역 카드(1010) 위, 좁은 화면 시트(1100) 아래. 넓은 화면 구역 카드는 오른쪽 칸
+   자리(도킹 12-13)라 창과 겹치지 않는다(층 순서는 창 안 카카오 로고·저작권 표시를 가리지 않게 그대로 둔다). 고른 구역이 창 아래면 roadview.js가
+   지도를 옮긴다. 단추는 오른쪽 위 둥근 어두운 원(로고·저작권 표시는 로드뷰 왼쪽 아래라 가리지 않는다).
    받는 중 글자·대체 링크(.rv-msg)는 사진이 보이기 전에만 덮는다 */
 .rv-mini {
   position: absolute; right: 10px; bottom: 120px; z-index: 1015; width: 320px; height: 200px; max-width: calc(100% - 20px); max-height: calc(100% - 130px);

@@ -11,14 +11,14 @@
 // - RoadviewClient.getNearestPanoId(위치, 50m, cb) → panoId 있으면 Roadview(세션에 하나, 다음 구역은 setPanoId), 없으면 'none'.
 //   카카오가 준비된 뒤 3초 안에 초기화 완료(첫 사진 = init, 그 뒤 사진 = panoid_changed)가 없으면 'error'(빈 창 방지).
 //   'none'·'error' → street.fallbackHtml(한 줄 안내 + 새 창 링크 2개)
-// - 단추(오른쪽 위 둥근 어두운 원): ⤢ 크게 보기(aria-pressed, 지도 폭·높이 50%) ↔ 작게(어느 쪽이든 카드 다시 두기), ✕ 닫기 = 창·지도 표지만
-//   닫는다(카드는 열린 채, 창이 장애물에서 빠지므로 카드를 다시 두어 기하가 허락하면 범례를 비킴: Task 7 발견·Ruling 33, Review Focus 3 우선. 초점은 카드 제목).
+// - 단추(오른쪽 위 둥근 어두운 원): ⤢ 크게 보기(aria-pressed, 지도 폭·높이 50%) ↔ 작게(어느 쪽이든 onLayout으로 카드 다시 재기), ✕ 닫기 = 창·지도
+//   표지만 닫는다(카드는 열린 채, onLayout으로 카드를 다시 잰다: Task 7 발견·Ruling 33. 초점은 카드 제목).
 //   ✕로 닫은 구역은 같은 구역 다시 그리기로는 다시 열지 않고, 지도·목록에서 다시 고르면(pick) 기억한 panoId로 다시 연다
 // - 지도 표지(marker = map.roadviewMarker): 촬영 위치 점 + 바라보는 방향 부채꼴(street.coneSvg). 사진이 보인 뒤 position_changed·
 //   viewpoint_changed로 갱신하고, 다른 구역·닫기·실패 때 지운다
-// - 겹침(Ruling 24 개정): 작은 창은 카드 자리 계산의 단단한 장애물, 크게 보기는 무른 장애물(obstacles의 soft: true, 범례보다 앞 순서).
-//   카드가 비키지 못해 겹치면 두 크기 모두 창이 카드 위(main.css z-index 1015 > 카드 1010)라 창 안 카카오 로고·저작권 표시가 가리지 않는다.
-//   고른 구역이 창 사각형(여백 = 칸 반 폭 + 8px) 안이면 지도를 왼쪽·위 중 덜 움직이는 쪽으로 그만큼 옮긴다(panMap, view_panel과 같은 방식)
+// - 겹침: 넓은 화면 구역 카드는 오른쪽 칸 자리에 고정(도킹, 12-13)이라 창과 겹치지 않는다(카드 자리 계산에 창 사각형을 쓰지 않는다.
+//   obstacles()는 창 사각형을 돌려주는 그대로 두고 view_scenario는 부르지 않는다). 층 순서는 그대로 창이 카드 위(main.css z-index 1015 > 카드 1010).
+//   고른 구역이 창 사각형(여백 = 칸 반 폭 + 8px) 안이면 지도를 왼쪽·위 중 덜 움직이는 쪽으로 그만큼 옮긴다(panMap, 구역이 창에 가리지 않게)
 // - 다시 시도(검토 Minor 2·3, Ruling 27, 사용자 행동에서만·시계로는 하지 않음): 키 받기 실패·503·SDK script 오류면 SDK를 비워 다음 구역 선택이
 //   다시 받는다(실패한 script는 지워 문서의 SDK script는 늘 하나 이하, 키 받기는 시도마다 한 번). 3초 문 뒤라도 같은 열기의 init이 오면 'ready'.
 //   'error'인 구역을 다시 고르면(pick) 기억한 panoId로 다시 연다(getNearestPanoId 다시 부르지 않음)
@@ -171,8 +171,8 @@ export function initRoadview(box, {
   closeBtn.setAttribute('aria-label', RV_UI.close);
   for (const type of STOP) box.addEventListener(type, (e) => e.stopPropagation());
   sizeBtn.addEventListener('click', toggle);
-  // ✕: 창·지도 표지만 닫는다(카드는 열린 채). 창이 장애물에서 빠지므로 카드를 다시 두고(창 때문에 덮던 범례를 이제 비킬 수 있으면 비킴,
-  // Task 7 발견·Ruling 33), 그다음 초점을 카드 제목으로 돌린다(onClosed, 동작 그대로)
+  // ✕: 창·지도 표지만 닫는다(카드는 열린 채). 창 배치가 바뀌었으니 카드를 다시 재고(onLayout, Task 7 발견·Ruling 33),
+  // 그다음 초점을 카드 제목으로 돌린다(onClosed, 동작 그대로)
   closeBtn.addEventListener('click', () => {
     if (!cur) return;
     dismissed = cur.id;
@@ -368,8 +368,7 @@ export function initRoadview(box, {
     marker.remove();
   }
 
-  // ⤢: 작게 ↔ 크게(지도 폭·높이 50%). 작은 창은 단단한 장애물, 크게 보기는 무른 장애물(카드가 비킬 수 있을 때만 비킴, Ruling 24 개정).
-  // 두 크기 모두 겹치면 창이 카드 위(main.css). 장애물이 바뀌므로 어느 쪽이든 카드를 다시 둔다
+  // ⤢: 작게 ↔ 크게(지도 폭·높이 50%). 창 사각형이 바뀌므로 어느 쪽이든 카드를 다시 재고(onLayout), 크게 보기면 고른 구역을 창 밖으로 비킨다
   function toggle() {
     if (!cur) return;
     big = !big;

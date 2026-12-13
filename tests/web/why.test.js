@@ -1,14 +1,14 @@
 // 구역 카드 "색 근거"(why.js, 설명 Task 3) 시험.
 // 조건 6개 몫(cell_info why = ln 몫 × 100 정수, 순서 WHY_ORDER)의 이름·원값 이름표(whyTags), 막대 행 모델(whyModel: |몫| 큰 순, ×배 소수 1자리,
 // 0.95–1.05 "비슷", 요약 줄, 곱 줄), 강우 몫(rainLn: 순위에 쓴 값 ÷ 60mm 표 값을 구 전체 비로 나눈 ln, 미적용이면 정확히 0), 축(whyScale),
-// 방사형(radarModel: 로그 반지름, ×4·×0.25에서 자름), 값 칸 HTML(whyBodyHtml: 막대 6행·방사형·강우 행·곱 줄·단서 줄), 문안 한 줄(whyReportText),
-// 모든 출력 글자의 문구 규칙, 실자료에서 막대 합 순서 = 화면 순위(Review Focus 1)를 본다.
+// 방사형(radarModel: 로그 반지름, ×2.5·×0.4에서 자름, 꼭짓점 글자 자리), 값 칸 HTML(whyBodyHtml: 막대 6행·방사형·강우 행·곱 줄·단서 줄),
+// 문안 한 줄(whyReportText), 모든 출력 글자의 문구 규칙, 실자료에서 막대 합 순서 = 화면 순위(Review Focus 1)를 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {
-  WHY_LABELS, WHY_TEXT, WHY_VIEWS, RADAR_RINGS_TEXT, whyTags, rainLn, rainLns, rainApplied, whyScale, whyModel, radarModel, whyBodyHtml, whyLines,
-  whyReportText, isWhy,
+  WHY_LABELS, WHY_SHORT, WHY_TEXT, WHY_VIEWS, RADAR_GUIDE_TEXT, whyTags, rainLn, rainLns, rainApplied, whyScale, whyModel, radarModel, whyBodyHtml,
+  whyLines, whyReportText, isWhy,
 } from '../../web/js/why.js';
 import { isFormalLine, S7_VARS } from '../../web/js/view_evidence.js';
 import { INTERNAL_RE } from '../../web/js/labels.js';
@@ -50,6 +50,13 @@ test('WHY_LABELS: the six screen names in model order (③-6 names, models.py ST
   assert.match(py, /^STATIC: tuple\[str, \.\.\.\] = FEATURES\[1:\]$/m);
   const NAME = { rel_elev: '상대 고도', slope_c: '경사', apr_year: '사용승인 연도', grnd: '지상 층수', lunits: '세대 수', ld1011: '2010·2011년 침수흔적 거리' };
   assert.deepEqual(features.slice(1).map((c) => NAME[c]), WHY_LABELS);
+});
+
+test('WHY_SHORT: radar vertex names, one per WHY_LABELS entry (only the trace distance is shortened)', () => {
+  assert.deepEqual(WHY_SHORT, ['상대 고도', '경사', '사용승인 연도', '지상 층수', '세대 수', '흔적 거리']);
+  assert.ok(Object.isFrozen(WHY_SHORT));
+  assert.deepEqual(WHY_SHORT.slice(0, 5), WHY_LABELS.slice(0, 5));
+  assert.ok(WHY_LABELS[5].endsWith(WHY_SHORT[5]));
 });
 
 test('isWhy: six integers only', () => {
@@ -159,24 +166,71 @@ test('whyScale: axis half width in ln units, rounded up to a power of two in × 
   assert.equal(whyScale(cells, info, [0.1], 1.2), 2 * LN2);
 });
 
-test('radarModel: log radius (×1 = half, ×4 = full, ×0.25 = centre), clipped beyond, six vertices clockwise from the top, rings ×0.5·×1·×2', () => {
-  const r = 60;
-  const { points, rings } = radarModel([0, LN4, -LN4, 2 * LN4, -3, Math.log(2)], { r, cx: 80, cy: 80 });
+// 방사형 눈금(12-13 확대): 반지름 = r × 0.5 × (1 + clamp(몫 ÷ ln 2.5, −1, 1)) → ×1 = 반, ×2.5 = 끝, ×0.4 = 가운데
+const LN25 = Math.log(2.5);
+const radiusOf = (r, times) => r * 0.5 * (1 + Math.max(-1, Math.min(1, Math.log(times) / LN25)));
+// 꼭짓점 글자 폭 위 한계(12px, 맑은 고딕 실측: 한글 12px, 숫자 6.6px, × 약 9.7px, 공백 약 4px)
+const estWidth = (s, px = 12) => [...s].reduce((w, ch) => w + (/[가-힣×]/.test(ch) ? px : ch === ' ' ? 0.4 * px : 0.6 * px), 0);
+
+test('radarModel: log radius (×1 = half, ×2.5 = full, ×0.4 = centre), clipped beyond, six vertices clockwise from the top, rings ×0.5·×1·×2', () => {
+  const r = 100;
+  const { points, rings, ends } = radarModel([0, LN25, Math.log(0.4), Math.log(3), Math.log(0.3), Math.log(2)], { r, cx: 150, cy: 150 });
   assert.equal(points.length, 6);
-  const dist = (p) => Math.hypot(p.x - 80, p.y - 80);
-  assert.ok(Math.abs(dist(points[0]) - 30) < 1e-9);
-  assert.ok(Math.abs(dist(points[1]) - 60) < 1e-9 && !points[1].clipped);
-  assert.ok(Math.abs(dist(points[2])) < 1e-9 && !points[2].clipped);
-  assert.ok(Math.abs(dist(points[3]) - 60) < 1e-9 && points[3].clipped);
-  assert.ok(Math.abs(dist(points[4])) < 1e-9 && points[4].clipped);
-  assert.ok(Math.abs(dist(points[5]) - 45) < 1e-9 && !points[5].clipped);
-  // 첫 축은 위(12시), 다음 축은 시계 방향 60°
-  assert.ok(Math.abs(points[0].x - 80) < 1e-9 && points[0].y < 80);
-  assert.ok(points[1].x > 80 && points[1].y < 80);
-  assert.deepEqual(rings.map((g) => [g.times, g.r, g.dashed]), [[0.5, 15, false], [1, 30, true], [2, 45, false]]);
-  // 기본 자리: 가운데 (80, 80), 반지름 56(SVG 160×160 안에 축 번호 자리)
+  const dist = (p) => Math.hypot(p.x - 150, p.y - 150);
+  assert.ok(Math.abs(dist(points[0]) - 50) < 1e-9 && !points[0].clipped); // ×1 = 반지름의 반
+  assert.ok(Math.abs(dist(points[1]) - 100) < 1e-9 && !points[1].clipped); // ×2.5 = 끝(자르지 않음)
+  assert.ok(Math.abs(dist(points[2])) < 1e-9 && !points[2].clipped); // ×0.4 = 가운데(자르지 않음)
+  assert.ok(Math.abs(dist(points[3]) - 100) < 1e-9 && points[3].clipped); // ×3 > ×2.5 → 끝에 자름
+  assert.ok(Math.abs(dist(points[4])) < 1e-9 && points[4].clipped); // ×0.3 < ×0.4 → 가운데에 자름
+  assert.ok(Math.abs(dist(points[5]) - radiusOf(r, 2)) < 1e-9 && !points[5].clipped);
+  assert.ok(Math.abs(radiusOf(r, 2) - 87.82) < 0.01); // ×2 = 50 × (1 + ln 2 ÷ ln 2.5)
+  // 첫 축은 위(12시), 다음 축은 시계 방향 60°(축 끝 = 반지름 r)
+  assert.ok(Math.abs(points[0].x - 150) < 1e-9 && points[0].y < 150);
+  const deg = (e) => Math.round((Math.atan2(e.y - 150, e.x - 150) * 180) / Math.PI);
+  assert.deepEqual(ends.map(deg), [-90, -30, 30, 90, 150, -150]);
+  assert.ok(ends.every((e) => Math.abs(Math.hypot(e.x - 150, e.y - 150) - r) < 1e-9));
+  // 보조 원 ×0.5·×2(실선), ×1 점선
+  assert.deepEqual(rings.map((g) => [g.times, g.dashed]), [[0.5, false], [1, true], [2, false]]);
+  for (const g of rings) assert.ok(Math.abs(g.r - radiusOf(r, g.times)) < 1e-9, String(g.times));
+  // 기본 자리: SVG 360×300 가운데 (180, 150), 바깥 반지름 105
   const d = radarModel([0, 0, 0, 0, 0, 0]);
-  assert.ok(d.points.every((p) => Math.abs(Math.hypot(p.x - 80, p.y - 80) - 28) < 1e-9));
+  assert.ok(d.points.every((p) => Math.abs(Math.hypot(p.x - 180, p.y - 150) - 52.5) < 1e-9));
+  assert.deepEqual([d.cx, d.cy, d.r], [180, 150, 105]);
+  assert.equal(d.ends.length, 6);
+  assert.ok(d.ends.every((e) => Math.abs(Math.hypot(e.x - 180, e.y - 150) - 105) < 1e-9));
+  // 흔한 값 ×0.8·×1.2의 거리 차: 옛 눈금(r 56, 끝 ×4) 약 8px → 20px 이상
+  const near = radarModel([Math.log(0.8), Math.log(1.2), 0, 0, 0, 0]);
+  const gap = Math.hypot(near.points[1].x - 180, near.points[1].y - 150) - Math.hypot(near.points[0].x - 180, near.points[0].y - 150);
+  assert.ok(gap >= 20, String(gap));
+});
+
+test('radarModel tone: vertex colour class by the bar-view value rule (0.95–1.05 = same, above = up, below = down)', () => {
+  // 정수 why 경계: exp(0.05) = 1.051 → up, exp(0.04) → same, exp(−0.05) = 0.951 → same, exp(−0.06) = 0.942 → down
+  const { points } = radarModel([0.05, 0.04, -0.05, -0.06, 0, Math.log(0.8)]);
+  assert.deepEqual(points.map((p) => p.tone), ['up', 'same', 'same', 'down', 'same', 'down']);
+  assert.deepEqual(radarModel([1.84, -1.2, 0.3, 0, 0, 0]).points.map((p) => p.tone), ['up', 'down', 'up', 'same', 'same', 'same']);
+});
+
+test('radarModel labels: two-line vertex labels outside the edge, anchored by axis direction, inside the 360×300 box, never overlapping', () => {
+  const m = radarModel([0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(m.labels.map((l) => l.anchor), ['middle', 'start', 'start', 'middle', 'end', 'end']);
+  const font = 12;
+  const boxes = m.labels.map((l, i) => {
+    // 이름 줄과 값 줄 중 넓은 쪽(값은 가장 긴 꼴 ×12.3으로 잡는다)
+    const w = Math.max(estWidth(WHY_SHORT[i]), estWidth('×12.3'));
+    const x0 = l.anchor === 'start' ? l.x : l.anchor === 'end' ? l.x - w : l.x - w / 2;
+    assert.ok(l.y2 - l.y >= font, `line gap ${i}`);
+    return { x0, x1: x0 + w, y0: l.y - 0.9 * font, y1: l.y2 + 0.25 * font };
+  });
+  const boxDist = (b, x, y) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
+  boxes.forEach((b, i) => {
+    assert.ok(b.x0 >= 0 && b.x1 <= 360 && b.y0 >= 0 && b.y1 <= 300, `label ${i} inside the box: ${JSON.stringify(b)}`);
+    assert.ok(boxDist(b, m.cx, m.cy) > m.r + 1, `label ${i} outside the edge circle`);
+    assert.ok(boxDist(b, m.ends[i].x, m.ends[i].y) > 5.5, `label ${i} clear of a clipped vertex mark`);
+    boxes.forEach((o, j) => {
+      if (j > i) assert.ok(b.x1 <= o.x0 || o.x1 <= b.x0 || b.y1 <= o.y0 || o.y1 <= b.y0, `labels ${i} and ${j} overlap`);
+    });
+  });
 });
 
 test('whyBodyHtml bar view: summary, six bar rows (name, raw tag, inline SVG bar, ×value), rain row, product line, caveat; text escaped', () => {
@@ -188,6 +242,12 @@ test('whyBodyHtml bar view: summary, six bar rows (name, raw tag, inline SVG bar
   assert.equal(count(h, 'data-why-view'), 0); // 전환 단추는 카드 머리(view_panel)에 있다
   assert.equal(count(h, '<svg'), 6); // 막대 칸마다 인라인 SVG
   assert.ok(h.includes('class="zp-why-bar zp-why-up"') && h.includes('class="zp-why-bar zp-why-down"'));
+  // 막대 칸 SVG는 칸 폭을 채운다(12-13 확대: 칸 폭은 main.css가 카드 폭에 맞춰 정함). 자리·길이는 % 단위: 가운데 50% = ×1, 길이 = len × 50%
+  assert.equal(count(h, '<svg class="zp-why-svg" width="100%" height="12" aria-hidden="true" focusable="false">'), 6);
+  assert.equal(count(h, '<line class="zp-why-zero" x1="50%" y1="0" x2="50%" y2="12"/>'), 6);
+  assert.ok(h.includes('<rect class="zp-why-bar zp-why-up" x="50%" y="2" width="29.94%" height="8"/>'), h); // 경사 0.83 ÷ ln 4 × 50%
+  assert.ok(h.includes('<rect class="zp-why-bar zp-why-down" x="49.64%" y="2" width="0.36%" height="8"/>'), h); // 지상 층수 −0.01
+  assert.ok(!/viewBox="0 0 64 12"/.test(h)); // 옛 고정 64px 칸 없음
   const text = htmlText(h);
   assert.equal(text[0], '가장 크게 올린 조건: 경사 ×2.3');
   for (const r of m.rows) {
@@ -219,38 +279,70 @@ test('whyBodyHtml bar view: summary, six bar rows (name, raw tag, inline SVG bar
   assert.ok(odd.includes('&lt;b&gt;') && odd.includes('&quot;q&quot;') && odd.includes('a&amp;b') && !odd.includes('<b>'));
 });
 
-test('whyBodyHtml radar view: 160×160 SVG with six axes, dashed ×1 ring, ×0.5·×2 rings, 0.15 fill, hollow clipped vertices, numbered axis list, same rain/product/caveat lines', () => {
-  const big = [38, 83, 15, -1, 1, 184]; // 흔적 몫 1.84(×6.3) > ln 4 → 자름
+test('whyBodyHtml radar view: 360×300 SVG, six axes, dashed ×1 ring, ×0.5·×2 rings with tick text, light-blue area, coloured vertices, name + ×value at each vertex, guide line, no side list', () => {
+  // 고도 ×1.5(올림) · 경사 ×2.3(올림) · 승인 ×0.8(내림) · 층수 비슷 · 세대 비슷 · 흔적 ×6.3(올림, ×2.5 넘어 끝에 자름)
+  const big = [38, 83, -22, -1, 1, 184];
   const m = whyModel({ why: big, rain: { ln: 0.3, applied: true }, scale: 2 * LN2 * 2, tags: whyTags(INFO) });
   const h = whyBodyHtml(m, 'radar');
   assert.equal(count(h, 'data-why-row='), 0);
-  assert.match(h, /<svg class="zp-why-spider" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="[^"]+"/);
+  // 크기: viewBox 360×300(바깥 반지름 105 + 꼭짓점 글자 자리), 화면 폭은 main.css가 카드 폭에 맞춰 줄인다
+  assert.match(h, /<svg class="zp-why-spider" viewBox="0 0 360 300" width="360" height="300" role="img" aria-label="[^"]+"/);
+  assert.equal(count(h, '<circle class="zp-why-edge" cx="180" cy="150" r="105"/>'), 1);
   assert.equal(count(h, 'class="zp-why-axis"'), 6);
   assert.equal(count(h, 'class="zp-why-ring zp-why-ring-1"'), 1);
   assert.match(h, /class="zp-why-ring zp-why-ring-1"[^>]*stroke-dasharray=/);
   assert.equal(count(h, 'class="zp-why-ring"'), 2); // ×0.5·×2 보조 원
-  assert.match(h, /<polygon class="zp-why-area"[^>]*fill-opacity="0.15"/);
-  assert.equal(count(h, 'class="zp-why-pt"'), 5);
-  assert.equal(count(h, 'class="zp-why-pt zp-why-clip"'), 1); // 잘린 꼭짓점은 속 빈 표지
-  // 축 번호 글자 12px 이상
-  const sizes = [...h.matchAll(/<text[^>]*font-size="(\d+)"/g)].map((x) => Number(x[1]));
-  assert.equal(sizes.length, 6);
-  assert.ok(sizes.every((s) => s >= 12), String(sizes));
-  // 축 이름 목록(WHY_ORDER 순, 번호 ①–⑥)과 aria-label에 실제 ×값(잘린 축 포함)
-  assert.deepEqual(attrs(h, 'data-why-axis'), ['1', '2', '3', '4', '5', '6']);
-  const text = htmlText(h);
-  assert.ok(text.includes('2010·2011년 침수흔적 거리') && text.includes('×6.3(범위 밖)'), text.join('|'));
+  // 원마다 작은 눈금 글자
+  const ticks = [...h.matchAll(/<text class="zp-why-tick"[^>]*>([^<]*)<\/text>/g)].map((x) => x[1]);
+  assert.deepEqual(ticks, ['×0.5', '×1', '×2']);
+  // 다각형: 옅은 파랑 채움(투명도 0.12–0.18) + 파랑 선
+  const area = h.match(/<polygon class="zp-why-area"[^>]*>/)[0];
+  assert.match(area, /fill="#2171b5"/);
+  assert.match(area, /stroke="#2171b5"/);
+  const op = Number(area.match(/fill-opacity="([\d.]+)"/)[1]);
+  assert.ok(op >= 0.12 && op <= 0.18, String(op));
+  // 꼭짓점 점: 색 구분(올림·내림·비슷), 잘린 꼭짓점은 속 빈 표지(같은 색 테두리)
+  const pts = [...h.matchAll(/<circle class="(zp-why-pt[^"]*)"/g)].map((x) => x[1]);
+  assert.deepEqual(pts, ['zp-why-pt zp-why-up', 'zp-why-pt zp-why-up', 'zp-why-pt zp-why-down', 'zp-why-pt zp-why-same', 'zp-why-pt zp-why-same',
+    'zp-why-pt zp-why-up zp-why-clip']);
+  // 꼭짓점 글자: 짧은 이름 + 실제 ×값(막대 보기와 같은 표기, 잘린 축도 실제 값), 점과 같은 색 구분, 12px 이상, 축 표지 data-why-axis(WHY_LABELS 순)
+  const vl = [...h.matchAll(/<text class="zp-why-vl (zp-why-\w+)" data-why-axis="(\d)"[^>]*font-size="(\d+)"[^>]*>(.*?)<\/text>/g)];
+  assert.equal(vl.length, 6);
+  assert.deepEqual(vl.map((x) => x[2]), ['1', '2', '3', '4', '5', '6']);
+  assert.deepEqual(vl.map((x) => x[1]), ['zp-why-up', 'zp-why-up', 'zp-why-down', 'zp-why-same', 'zp-why-same', 'zp-why-up']);
+  assert.ok(vl.every((x) => Number(x[3]) >= 12), vl.map((x) => x[3]).join());
+  assert.deepEqual(vl.map((x) => htmlText(x[4])), [['상대 고도', '×1.5'], ['경사', '×2.3'], ['사용승인 연도', '×0.8'], ['지상 층수', '비슷'], ['세대 수', '비슷'],
+    ['흔적 거리', '×6.3']]);
+  // 꼭짓점 글자 자리 = radarModel labels(축 방향에 따라 text-anchor)
+  const { labels } = radarModel(m.lns);
+  vl.forEach((x, i) => assert.match(x[0], new RegExp(`x="${Math.round(labels[i].x * 100) / 100}" y="${Math.round(labels[i].y * 100) / 100}" text-anchor="${labels[i].anchor}"`)));
+  // 옆 번호 목록 없음(꼭짓점에 이름·값), 번호 글자 없음
+  assert.ok(!h.includes('zp-why-axes') && !/<ol[\s>]/.test(h) && !/<li[\s>]/.test(h) && !/[①②③④⑤⑥]/.test(h), h);
+  // aria-label: 6개 이름 전체 + 실제 ×값(잘린 축은 범위 밖 표시)
   const label = attrs(h, 'aria-label')[0];
-  assert.ok(label.includes('⑥ 2010·2011년 침수흔적 거리 ×6.3(범위 밖)') && label.includes('② 경사 ×2.3'), label);
-  // 방사형 아래에도 강우 줄·곱 줄·단서 줄(Fable I4)과 원 안내 줄
+  assert.equal(label, '조건 6개 몫 방사형: 상대 고도 ×1.5, 경사 ×2.3, 사용승인 연도 ×0.8, 지상 층수 비슷, 세대 수 비슷, 2010·2011년 침수흔적 거리 ×6.3(범위 밖)');
+  // 방사형 아래 읽는 법 한 줄(옛 원 안내 줄 대체), 그 아래 강우 줄·곱 줄·단서 줄(Fable I4)
+  const text = htmlText(h);
+  assert.equal(count(h, '<p class="zp-why-guide">'), 1);
+  assert.ok(text.includes(RADAR_GUIDE_TEXT));
+  assert.ok(!h.includes('zp-why-rings') && !h.includes('가운데 ×0.25') && !h.includes('바깥 끝 ×4'));
   assert.equal(count(h, 'data-why-rain'), 1);
   assert.ok(text.includes('강우 몫(구 전체 강우 변화 대비)') && text.includes('×1.3'));
   assert.ok(text.some((t) => t.startsWith('모두 곱하면 ×')));
   assert.equal(text.at(-1), WHY_TEXT.caveat);
-  assert.ok(text.includes(RADAR_RINGS_TEXT));
   assert.ok(text.includes(m.summary));
+  // 이름표에 꺾쇠가 섞여도 방사형 글자는 고정 이름·×값뿐(이름표를 쓰지 않는다)
+  assert.ok(!whyBodyHtml(whyModel({ why: big, rain: NO_RAIN, scale: LN4, tags: ['<b>', '', '', '', '', ''] }), 'radar').includes('<b>'));
   // 모르는 보기 이름은 막대
   assert.equal(whyBodyHtml(m, 'pie'), whyBodyHtml(m, 'bar'));
+});
+
+test('RADAR_GUIDE_TEXT: one reading-guide line (dashed ring = ×1, outward = raised, inward = lowered, edge = ×2.5 or more)', () => {
+  // 브리프 문구 "점선 원 = ×1(조건 몫이 모두 구 평균인 경우) · …"는 담당자 탭 금지어 검사에 걸린다(예외 구절이 "×1 = 조건 몫이 모두 구 평균인 경우"
+  // 꼴뿐이라 괄호 꼴의 "구 평균"은 예외 밖). 같은 뜻을 예외 구절 그대로 쓴다
+  assert.equal(RADAR_GUIDE_TEXT, '점선 원 ×1 = 조건 몫이 모두 구 평균인 경우 · 바깥으로 뻗은 꼭짓점 = 이 구역 값을 올린 조건 · 안쪽 = 내린 조건 · 끝 = ×2.5 이상');
+  assert.deepEqual(officialHits(RADAR_GUIDE_TEXT), []);
+  assert.notDeepEqual(officialHits('점선 원 = ×1(조건 몫이 모두 구 평균인 경우) · 바깥으로 뻗은 꼭짓점 = 이 구역 값을 올린 조건'), []);
 });
 
 test('whyLines and whyReportText: plain text of the row and the copied zone report line', () => {
@@ -273,7 +365,7 @@ test('every output string: formal noun style, no internal codes, SHAP, 때문, d
   const models = [model(), model([-10, -20, 0, -5, -3, -40]), model([-30, 3, -10, -5, 2, -40]), model(WHY, { ln: 0.3, applied: true }),
     whyModel({ why: [38, 83, 15, -1, 1, 184], rain: { ln: -1.2, applied: true }, scale: 4 * LN2, tags: whyTags({ ...INFO, elev_m: 12, d1011_m: 0 }) })];
   const strings = [
-    ...Object.values(WHY_TEXT), ...Object.values(WHY_VIEWS), ...WHY_LABELS, RADAR_RINGS_TEXT,
+    ...Object.values(WHY_TEXT), ...Object.values(WHY_VIEWS), ...WHY_LABELS, ...WHY_SHORT, RADAR_GUIDE_TEXT,
     ...models.flatMap((m) => [...whyLines(m), whyReportText(m), ...m.rows.map((r) => r.tag)]),
     ...models.flatMap((m) => ['bar', 'radar'].flatMap((v) => { const h = whyBodyHtml(m, v); return [...htmlText(h), ...attrs(h, 'aria-label')]; })),
   ];

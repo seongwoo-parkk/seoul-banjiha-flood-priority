@@ -16,7 +16,11 @@
 # and falls back to error after the 400 ms delay, so the state marker is loading or error once; the Kakao roadview link address is
 # counted twice = the zone card link (every width, task 5a) + the window fallback link), then the topic button line (glossary
 # redesign task 3: on the default screen 4 fixed buttons next to the section titles in index.html + 4 in the course tab header
-# card + 3 in the R3 R4 R5 group heads = 11, since #s11 is drawn at start-up).
+# card + 3 in the R3 R4 R5 group heads = 11, since #s11 is drawn at start-up), then the upcoming-rain band lines (12-13 user decision:
+# the default rain scenario is the 3-day KMA forecast and the band above the map grid carries it; a hash without rain opens that default,
+# which on a static server without functions takes the existing failure path once (failure line, no-rain order, no band); the 60 mm
+# assumption shows the band, also while the zone card is docked in the right column). The 60 mm line counts the inspect level label once:
+# it is in the band head (the action box in the band has no title line since 12-13).
 # Expected counts that depend on the data come from tests/web/count.mjs (inscope, dongs, topcell, dongtop, dongitems) and
 # view_evidence.S5_TABLE_COUNT; the course rows come from view_course.COURSE_ROWS.length; the reference entries from the
 # entries of refs.REF_GROUPS; the rest are fixed by the page
@@ -50,9 +54,13 @@ try {
     # (Windows PowerShell 5.1 reads a BOM-less script in the ANSI code page); smoke.ps1 passes it to node as UTF-8 base64
     $outsideGu = -join (@(0xAC15, 0xC6B0, 0x20, 0xC911, 0xC2EC, 0xC774, 0x20, 0xACE0, 0xB978, 0x20, 0xAD6C, 0x20, 0xBC16) | ForEach-Object { [char]$_ })
     # forecast task 5: the forecast failure status line (view_scenario forecastFailedText) and the inspect action level label
-    # (forecast actionLevel, shown once in the action box), built from code points like the line above
+    # (forecast actionLevel, shown once in the upcoming-rain band head), built from code points like the line above
     $fcFail = -join (@(0xC608, 0xBCF4, 0xB97C, 0x20, 0xBD88, 0xB7EC, 0xC624, 0xC9C0, 0x20, 0xBABB, 0xD588, 0xC2B5, 0xB2C8, 0xB2E4) | ForEach-Object { [char]$_ })
     $inspectLabel = -join (@(0xC0AC, 0xC804, 0x20, 0xC810, 0xAC80, 0xB7, 0xC5F0, 0xB77D, 0x20, 0xAD8C, 0xACE0) | ForEach-Object { [char]$_ })
+    # upcoming-rain band shown = the band element without the hidden attribute (index.html #s3-upcoming; the label value is left open
+    # so this file stays ASCII). The docked line also needs the zone-docked class on #s3 before the band
+    $bandShown = '<section id="s3-upcoming" class="upcoming" aria-label="[^"]+">'
+    $dockedBand = '<section id="s3"[^>]*class="[^"]*zone-docked[^"]*"[^>]*>[\s\S]*' + $bandShown
     try {
         $top = Get-Count topcell $gu
         $dongTop = Get-Count dongtop $gu
@@ -101,7 +109,12 @@ try {
             @('glossary: term buttons attached in #s11', '#s11', '<section id="s11"[^>]*data-terms="1"', 1),
             @('roadview window on a static server (no functions): loading or error', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-rv-state="(loading|error)"', 1),
             @('roadview fallback: Kakao roadview link in the card and in the window', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'map\.kakao\.com/link/roadview/', 2),
-            @('topic buttons on the page', '', 'class="topic-btn"', 11)
+            @('topic buttons on the page', '', 'class="topic-btn"', 11),
+            @('default rain (no rain in the hash) on a static server: forecast failure line', "#s3/gu=$gu/budget=5/view=risk_gu", $fcFail, 1),
+            @('default rain on a static server: in-scope zones of the no-rain order', "#s3/gu=$gu/budget=5/view=risk_gu", $inScope, (Get-Count inscope $gu none 5)),
+            @('default rain on a static server: no upcoming-rain band (failure path)', "#s3/gu=$gu/budget=5/view=risk_gu", $bandShown, 0),
+            @('assumed forecast 60 mm: upcoming-rain band shown', "#s3/gu=$gu/rain=fx60/budget=10/view=risk_gu", $bandShown, 1),
+            @('assumed forecast 60 mm, zone card docked: upcoming-rain band still shown', "#s3/gu=$gu/rain=fx60/budget=10/cell=$top/view=risk_gu", $dockedBand, 1)
         )
     } catch {
         Write-Host "FAIL expected counts: $($_.Exception.Message)"

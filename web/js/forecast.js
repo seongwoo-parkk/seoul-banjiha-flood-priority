@@ -3,6 +3,8 @@
 //   격자 중심(coords)과 (nx, ny)로 결합한다. 묶음 하나라도 실패하거나, 좌표 없는 격자·빠진 격자·숫자가 아닌 값이 있으면 전체 실패(닫힌 쪽).
 // - 같은 서버 주소는 페이지 안에서 10분 동안 한 번만 받는다(서버 응답 Cache-Control max-age=600과 같은 길이). 실패는 60초 동안 같은 실패로
 //   다시 쓰고 그 뒤 다시 받는다(최종 수정 D2).
+// - 시간 제한(12-13 rf-review I1, 기본 화면이 예보를 기다리게 되어): 단기예보 묶음 16개 전체 10초, 중기예보 3초. 넘으면 요청을 끊고
+//   "예보 서버 응답 시간 초과"로 실패한다(위 60초 실패 기억도 같다)
 // - 100m 구역 강우 = 격자 중심 32개 모두의 거리 제곱 역가중(IDW, p = 2). 거리는 geo.distKm(위도 보정 등장방형). 결과는 격자 값 범위 안(Ruling 11).
 // - 권고 단계(설계 6.7, 최종 수정 A Ruling 22): 구를 덮는 예보 격자(구 안 구역마다 가장 가까운 격자)의 원 예보값 최대 M < 30 평상,
 //   30 ≤ M < 50 사전 연락 권고(제안 범위 10%), M ≥ 50 사전 점검·연락 권고(20%). 보간값은 구 안 순위에만 쓴다(view_scenario.applyForecast).
@@ -12,6 +14,9 @@ import { distKm } from './geo.js';
 import { isContractRecord } from './format.js';
 
 export const FORECAST_PARTS = 16;
+// 브라우저 쪽 시간 제한(12-13 rf-review I1): 단기예보 묶음 16개 전체 10초, 중기예보 3초. 넘으면 요청을 끊고(AbortController) 실패(REASON.timeout)
+export const FORECAST_TIMEOUT_MS = 10 * 1000;
+export const MIDTERM_TIMEOUT_MS = 3 * 1000;
 const REUSE_MS = 10 * 60 * 1000;
 const FAIL_KEEP_MS = 60 * 1000;
 const IDW_P = 2;
@@ -30,6 +35,7 @@ const REASON = Object.freeze({
   unreadable: '예보 서버 응답을 읽지 못함',
   shape: '예보 자료 모양이 맞지 않음',
   noCoords: '예보 격자 위치 없음',
+  timeout: '예보 서버 응답 시간 초과',
 });
 
 export class ForecastError extends Error {
@@ -48,11 +54,25 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const gridKey = (g) => `${g.nx},${g.ny}`;
 const byGrid = (a, b) => a.nx - b.nx || a.ny - b.ny;
 
-// 서버 JSON 하나. 실패는 ForecastError(이유)로 바꾼다
-async function getJson(fetchFn, url) {
+// 시간 제한(12-13 rf-review I1): load(signal)이 ms 안에 끝나지 않으면 REASON.timeout으로 실패하고 요청을 끊는다(AbortController).
+// fetch가 신호를 무시하거나 본문 읽기가 멈춰도 경주(race)로 끝낸다. 늦게 온 응답은 이미 정해진 결과를 바꾸지 않는다. 끝나면 타이머를 정리한다
+function timed(load, ms) {
+  const ctl = new AbortController();
+  let timer;
+  const expired = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new ForecastError(REASON.timeout));
+      ctl.abort();
+    }, ms);
+  });
+  return Promise.race([load(ctl.signal), expired]).finally(() => clearTimeout(timer));
+}
+
+// 서버 JSON 하나. 실패는 ForecastError(이유)로 바꾼다. signal = 시간 제한의 끊기 신호(timed)
+async function getJson(fetchFn, url, signal) {
   let res;
   try {
-    res = await fetchFn(url);
+    res = await fetchFn(url, { signal });
   } catch {
     throw new ForecastError(REASON.unreachable);
   }
@@ -96,8 +116,8 @@ const okCell = (c) => c && isNum(c.mm) && c.mm >= 0;
  */
 export function fetchForecast(fetchFn = fetch, base = '/api/forecast', coords) {
   if (!Array.isArray(coords) || coords.length === 0) return Promise.reject(new ForecastError(REASON.noCoords));
-  return reuse(fetchFn, base, async () => {
-    const parts = await Promise.all(Array.from({ length: FORECAST_PARTS }, (_, k) => getJson(fetchFn, `${base}?parts=${FORECAST_PARTS}&part=${k}`)));
+  return reuse(fetchFn, base, () => timed(async (signal) => {
+    const parts = await Promise.all(Array.from({ length: FORECAST_PARTS }, (_, k) => getJson(fetchFn, `${base}?parts=${FORECAST_PARTS}&part=${k}`, signal)));
     const where = new Map(coords.map((c) => [gridKey(c), c]));
     const seen = new Set();
     const grids = [];
@@ -118,7 +138,7 @@ export function fetchForecast(fetchFn = fetch, base = '/api/forecast', coords) {
     }
     if (seen.size !== where.size) throw new ForecastError(REASON.shape);   // 격자 32개 모두(빠진 격자로 보간하지 않는다)
     return { base: bases.sort()[0], grids: grids.sort(byGrid), unparsed };
-  });
+  }, FORECAST_TIMEOUT_MS));
 }
 
 /**
@@ -126,11 +146,11 @@ export function fetchForecast(fetchFn = fetch, base = '/api/forecast', coords) {
  * @returns {Promise<{tmFc: string, days: {date: string, am: {pop, wf}, pm: {pop, wf}}[]}>}
  */
 export function fetchMidterm(fetchFn = fetch, base = '/api/midterm') {
-  return reuse(fetchFn, base, async () => {
-    const body = await getJson(fetchFn, base);
+  return reuse(fetchFn, base, () => timed(async (signal) => {
+    const body = await getJson(fetchFn, base, signal);
     if (typeof body.tmFc !== 'string' || !Array.isArray(body.days)) throw new ForecastError(REASON.shape);
     return { tmFc: body.tmFc, days: body.days };
-  });
+  }, MIDTERM_TIMEOUT_MS));
 }
 
 /**

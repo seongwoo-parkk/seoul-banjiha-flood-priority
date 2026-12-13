@@ -834,13 +834,18 @@ test('smoke list carries the glossary lines: one dialog on the page, data-terms 
   assert.ok(ps.includes(`'#s11', '<section id="s11"[^>]*data-terms="1"', 1)`), '#s11 line');
 });
 
-// 주제 풀이 단추 smoke 줄(감사 I1): #s11은 시작할 때 그려지므로 빈 해시 화면에 고정 4(index.html) + 머리 카드 4 + 묶음 머리 3 = 11. 목록 끝 줄, 파일은 ASCII만
-test('smoke list ends with the topic button line, and its count = index.html buttons + the course tab buttons', () => {
+// 주제 풀이 단추 smoke 줄(감사 I1): #s11은 시작할 때 그려지므로 빈 해시 화면에 고정 4(index.html) + 머리 카드 4 + 묶음 머리 3 = 11. 파일은 ASCII만.
+// 12-13: 그 뒤에 다가오는 비 띠 줄 5개를 붙였다(앞 줄 번호를 바꾸지 않게). 주제 풀이 단추 줄은 37번째, 목록 끝은 다가오는 비 줄
+test('smoke list: the topic button line is line 37 (the upcoming-rain lines follow), and its count = index.html buttons + the course tab buttons', () => {
   const ps = readFileSync(new URL('./smoke_all.ps1', import.meta.url), 'utf8');
-  assert.match(ps, /@\('topic buttons on the page', '', 'class="topic-btn"', 11\)\r?\n\s*\)\r?\n/);
+  assert.match(ps, /@\('topic buttons on the page', '', 'class="topic-btn"', 11\),\r?\n/);
   assert.ok(/^[\x00-\x7F]*$/.test(ps), 'smoke_all.ps1 stays ASCII');
   const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
   const n = (s) => s.split('class="topic-btn"').length - 1;
   assert.equal(n(html) + n(courseHtml()), 11);
-  assert.equal(ps.match(/^\s*@\('/gm).length, 37); // 줄 수(36 + 주제 풀이 단추)
+  const names = [...ps.matchAll(/^\s*@\('([^']*)'/gm)].map((m) => m[1]);
+  assert.equal(names.length, 42); // 줄 수(36 + 주제 풀이 단추 + 다가오는 비 5)
+  assert.equal(names[36], 'topic buttons on the page');
+  assert.ok(names.slice(37).every((x) => /upcoming-rain band|default rain/.test(x)), names.slice(37).join(' | '));
+  assert.match(ps, /'assumed forecast 60 mm, zone card docked: upcoming-rain band still shown', [^\r\n]*\)\r?\n\s*\)\r?\n/); // 목록 끝 줄
 });

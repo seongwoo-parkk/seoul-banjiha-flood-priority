@@ -145,11 +145,11 @@
     <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s3" aria-labelledby="s3-title" hidden>
-    <h1 id="s3-title">반지하 침수 사전 점검 순위</h1>
+    <h1 id="s3-title">비 오기 전 반지하 점검·연락 순서</h1>
     <!-- 머리 아래 줄·사용 시점·고정 안내·점검 범위·강우 시나리오 메뉴·지도 색 보기 문구는 view_scenario.js가 고정 문구 상수로 채운다 -->
     <p id="s3-subheader" class="subheader"></p>
     <!-- 입력: 대상 구(처음에는 고르지 않은 상태. 고르면 그 구로 지도를 옮겨 순위를 그리고, 그 전에는 아래 두 입력을 막는다),
-         점검 범위(최우선까지·우선까지·차순위까지), 강우 시나리오(선택 메뉴, 기본 적용 안 함) -->
+         점검 범위(최우선까지·우선까지·차순위까지), 강우 시나리오(선택 메뉴, 기본 = 기상청 예보 앞으로 3일. 12-13 사용자 결정) -->
     <div class="s3-controls">
       <div class="ctl">
         <label for="s3-gu" class="ctl-title">대상 구</label>
@@ -179,6 +179,18 @@
       <p class="note">반경: 비가 중심 강우와 평소 비(10mm)의 중간까지 약해지는 거리입니다.</p>
       <p class="note">구역이 없는 곳을 누르거나 중심 표지를 끌면 강우 중심이 옮겨지고, 구역을 누르면 구역 상세가 열립니다.</p>
     </div>
+    <!-- 다가오는 비 띠(12-13 사용자 결정: 가까운 미래의 비와 그 전에 어디부터 점검할지가 이 화면의 메인): 입력 줄 아래, 지도와 오른쪽 칸(.s3-grid) 위 전폭.
+         기상청 예보·예보 가정(시연)을 적용해 그렸을 때만 보인다(예보 밖 시나리오·예보 실패·받는 중에는 감춤). view_scenario.js가 채운다:
+         머리 줄(구 · 예보 기간 · 최대 시간당 강우와 그 시각 → 권고 단계), 근거 줄(기상청 원문), 권고 단계 상자(제안 점검 범위와 적용 단추 · 단계 기준 ·
+         강도 안내), 앞으로 3일의 4–7일 뒤 상자(날짜별 오전·오후 날씨). 구역 상세 카드가 오른쪽 칸 자리에 떠도(도킹) 가려지지 않는다 -->
+    <section id="s3-upcoming" class="upcoming" aria-label="다가오는 비" hidden>
+      <p id="s3-upcoming-head" class="upcoming-head"></p>
+      <p id="s3-upcoming-sub" class="upcoming-sub" hidden></p>
+      <div class="upcoming-body">
+        <div id="s3-action" class="action-box" hidden></div>
+        <div id="s3-midterm" class="midterm-box" hidden></div>
+      </div>
+    </section>
     <div class="s3-grid">
       <div class="s3-mapcol">
         <div id="s3-notices" class="notices" role="status" hidden></div>
@@ -205,8 +217,8 @@
           <p id="s3-map-tag" class="tag map-tag" hidden></p>
           <div id="s3-legend" class="legend map-legend"></div>
           <!-- 구역 상세 카드: 지도 구역이나 아래 구역 목록 항목을 누르면 view_panel.js가 제목·소재지·행·단추 글자를 채우고 연다(행 표지 속성 이름은
-               smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다). 넓은 화면은 누른 구역 옆의 지도 위 카드(브이월드식 팝업),
-               좁은 화면(900px 이하)은 화면 아래 시트. 닫기 단추·Esc로 닫는다. 복사가 막히면 아래 글상자에 구역 문안을 선택 상태로 둔다 -->
+               smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다). 넓은 화면은 오른쪽 칸 자리에 고정한 카드(도킹, view_panel.js가 자리를 재고
+               그동안 오른쪽 칸 원래 내용은 감춤), 좁은 화면(900px 이하)은 화면 아래 시트. 닫기 단추·Esc로 닫는다. 복사가 막히면 아래 글상자에 구역 문안을 선택 상태로 둔다 -->
           <aside id="zone-panel" class="zone-panel" aria-labelledby="zone-panel-title" hidden>
             <div class="zp-head">
               <h2 id="zone-panel-title" class="zp-title" tabindex="-1"></h2>
@@ -240,7 +252,8 @@
       </div>
       <div class="panel">
         <!-- 오른쪽 칸: 고정 안내 → 사용 시점 → 점검 순위 산정 방법(접힘). 고정 안내(우선 대응 가구 등)를 맨 위에 두어 첫 화면에 남게 한다(최종 검토 Important 2).
-             지도 위 전체 폭에 두지 않는다(지도가 낮아져 1536×864에서 입력을 연 지도가 첫 화면을 넘는다). 구역 상세는 지도 틀 안의 카드다 -->
+             지도 위 전체 폭에 두지 않는다(지도가 낮아져 1536×864에서 입력을 연 지도가 첫 화면을 넘는다). 구역 상세 카드는 DOM은 지도 틀 안이고
+             넓은 화면에서는 이 칸 자리에 뜬다(그동안 이 칸 내용은 감춤) -->
         <ul id="s3-fixed" class="fixed-notices" aria-label="고정 안내"></ul>
         <div class="usage">
           <h2 id="s3-usage-title"></h2>
@@ -252,10 +265,6 @@
           <summary>점검 순위 산정 방법</summary>
           <div id="s3-how-body"></div>
         </details>
-        <!-- 기상청 예보·예보 가정(시연)을 적용했을 때만 보인다(view_scenario.js가 채운다): 권고 단계 상자(제안 점검 범위 단추)와
-             일주일 내의 4–7일 뒤 상자(날짜별 오전·오후 날씨) -->
-        <div id="s3-action" class="action-box" hidden></div>
-        <div id="s3-midterm" class="midterm-box" hidden></div>
       </div>
     </div>
     <!-- 동 주민센터별 점검 대상: view_list.js가 제목·단추 글자·표를 채운다(동마다 표 줄 하나와, 범위 안 구역이 있으면

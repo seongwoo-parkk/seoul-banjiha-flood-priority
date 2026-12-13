@@ -13,7 +13,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initRoadview, panOutOf, rvBottom, RV_DELAY_MS, RV_INIT_MS, RV_SDK_MS, RV_RADIUS_M, RV_FLOOR_GAP, RV_UI } from '../../web/js/roadview.js';
 import { roadviewMarker } from '../../web/js/map.js';
-import { placeCard } from '../../web/js/view_panel.js';
 import { fallbackHtml, coneSvg } from '../../web/js/street.js';
 import { isFormalLine } from '../../web/js/view_evidence.js';
 import { INTERNAL_RE } from '../../web/js/labels.js';
@@ -744,24 +743,6 @@ test('panOutOf: the smaller move (left or up) that clears the window rect, nothi
   assert.deepEqual(panOutOf({ x: 465, y: 400 }, RECT, 8), { dx: 3, dy: 0 });
 });
 
-test('the small window as a card obstacle: placeCard keeps the card off it next to the zone', async (t) => {
-  const env = rvEnv(t);
-  const rv = initRoadview(env.box, env.deps);
-  rv.sync(A);
-  const BOX = { w: 800, h: 540 };
-  const CARD = { w: 360, h: 300 };
-  const hit = (p, o) => p.left < o.x + o.w && o.x < p.left + CARD.w && p.top < o.y + o.h && o.y < p.top + (p.h ?? CARD.h);
-  // 가운데 구역: 오른쪽 자리는 창에 걸쳐 구역 왼쪽으로
-  assert.ok(hit(placeCard({ x: 400, y: 270 }, CARD, BOX, 15), RECT));
-  const p = placeCard({ x: 400, y: 270 }, CARD, BOX, 15, rv.obstacles());
-  assert.ok(!hit(p, RECT), JSON.stringify(p));
-  // 여러 구역 자리: 카드가 창을 덮지 않는다(구역 옆 → 장애물 옆 → 구역 아래·위)
-  for (const [x, y] of [[500, 60], [650, 150], [420, 380], [100, 100], [200, 450]]) {
-    const q = placeCard({ x, y }, CARD, BOX, 15, rv.obstacles());
-    assert.ok(!hit(q, RECT), JSON.stringify({ x, y, q }));
-  }
-});
-
 test('narrow screens (900 px or less): sync does nothing (no window, no key, no SDK); turning narrow closes an open window', async (t) => {
   const env = rvEnv(t, { narrow: true });
   const rv = initRoadview(env.box, env.deps);
@@ -910,9 +891,9 @@ test('main.css: small 320×200 window at the bottom right above the zoom buttons
   const btn = rule('.rv-btn');
   assert.ok(btn.includes('border-radius: 50%;'), btn);
   assert.match(btn, /background: rgba\(0, ?0, ?0, ?0?\.\d+\);/);
-  // 쌓는 순서(Ruling 24 개정): 지도 조작 단추·시나리오 표지(1000) < 구역 카드(1010) < 로드뷰 창(작게·크게 모두). 카드가 창을 비키지 못하면
-  // 창이 카드 위라 창 안 카카오 로고·저작권 표시가 가리지 않는다
-  assert.match(css, /\.zone-panel \{\s*position: absolute; left: 8px; top: 8px; z-index: 1010;/);
+  // 쌓는 순서(Ruling 24 개정): 지도 조작 단추·시나리오 표지(1000) < 구역 카드(1010) < 로드뷰 창(작게·크게 모두). 넓은 화면 카드는 오른쪽 칸 자리에
+  // 고정(도킹 12-13)이라 창과 겹치지 않지만 층 순서는 그대로 둔다(창 안 카카오 로고·저작권 표시를 카드가 가리지 않는다)
+  assert.match(css, /\.zone-panel \{\s*position: absolute; left: calc\(100% \+ 16px\); top: 0; z-index: 1010;/);
   const z = Number(mini.match(/z-index: (\d+);/)?.[1]);
   assert.ok(z > 1010 && z < 1100, `rv-mini z-index ${z}`); // 카드 위, 좁은 화면 시트(1100) 아래
   assert.ok(!/z-index/.test(big), big); // 크게 보기도 같은 층
@@ -920,11 +901,16 @@ test('main.css: small 320×200 window at the bottom right above the zoom buttons
   assert.match(css, /\.rv-mini\[data-rv-state="ready"\] \.rv-msg \{ display: none; \}/);
 });
 
-test('view_scenario wiring: roadview.sync at the panel.render spot, the window in the card obstacles, the card hiding closes the window, picks clear ✕', () => {
+// 도킹(12-13): 넓은 화면 카드는 오른쪽 칸 자리라 지도 위 장애물(로드뷰 창·강우 중심 표지)을 받지 않고, 지도 이동 중 따라가거나 확대·축소 동안
+// 감출 일이 없다(지도 이동·확대가 끝나면 다시 도킹만 한다). 로드뷰 창은 카드가 숨을 때 함께 닫힌다(onHide)
+test('view_scenario wiring: roadview.sync at the panel.render spot, the card hiding closes the window, picks clear ✕; the docked card takes no map obstacles', () => {
   const src = readFileSync(new URL('../../web/js/view_scenario.js', import.meta.url), 'utf8');
   const render = src.indexOf('panel.render({');
   const sync = src.indexOf('roadview.sync(', render);
   assert.ok(render > 0 && sync > render && sync - render < 600, 'roadview.sync right after panel.render');
-  assert.match(src, /initPanel\(root, ctx, setState, onError, anchorOf, [^,]+, \(\) => \[\.\.\.stormObstacles\(\), \.\.\.roadview\.obstacles\(\)\], \(\) => roadview\.sync\(null\)\)/);
+  assert.match(src, /initPanel\(root, ctx, setState, onError, anchorOf, panAndAvoid, \(\) => roadview\.sync\(null\)\)/);
+  assert.ok(!src.includes('roadview.obstacles()') && !src.includes('stormObstacles'), 'no card obstacles');
+  assert.match(src, /m\.on\('moveend zoomend', \(\) => panel\.reposition\(\)\);/);
+  assert.doesNotMatch(src, /reposition\(\{/); // 이동 중 따라가기(follow)·확대·축소 감추기(zooming) 없음
   assert.match(src, /roadview\.pick\(id\)/);
 });

@@ -1,25 +1,29 @@
 // 화면 상태(순수 모듈, DOM·Leaflet 없음).
 // 화면 상태는 URL 해시에 싣는다. `?data=`는 localhost에서만 받는다(D15).
-// 해시 문법: #s3/gu=11380/rain=none/budget=5/dong=1138055100/cell=945900_1954300/view=risk_gu
+// 해시 문법: #s3/gu=11380/rain=fcall/budget=5/dong=1138055100/cell=945900_1954300/view=risk_gu
 // (절은 SECTIONS 중 하나, 빈 해시는 s3. 순서는 절[/gu]/rain/budget[/dong][/cell]/view)
 // - gu: 대상 구. 처음에는 고르지 않은 상태(null)이고 해시에서 뺀다. 없는 구 코드도 null로 연다(2026-12-06 사용자 요청: 고르기 전에는
 //   어느 구의 순위도 그리지 않는다)
-// - rain(강우 시나리오, F12): none(적용 안 함, 기본) | p2022 | p2025 | storm:<lat>,<lng>,<peak>,<radius>(가상 강우 집중)
-//   | fc24·fcall(기상청 예보 앞으로 24시간·일주일 내 = {kind:'forecast', mode:'h24'|'all'})
+// - rain(강우 시나리오, F12): fcall(기상청 예보 앞으로 3일, 기본. 12-13 사용자 결정) | fc24(앞으로 24시간)
+//   (= {kind:'forecast', mode:'all'|'h24'}) | none(적용 안 함) | p2022 | p2025 | storm:<lat>,<lng>,<peak>,<radius>(가상 강우 집중)
 //   | fx40·fx60(예보 가정(시연) = {kind:'fxassume', mm:40|60}). 예보 강우 값(구역별 mm)·발표 표기는 화면이 그리기 직전에 붙이고 해시에는 넣지 않는다
-//   옛 구별 예보 u<mm>와 모르는 토큰은 none으로 연다(담당자 탭에서 구별 예보 입력을 뺐다)
+//   기본은 해시에 rain이 없을 때만 쓴다. 옛 구별 예보 u<mm>와 모르는·깨진 토큰은 전처럼 none으로 연다(UNREADABLE_RAIN: 링크에 있던 rain 값의
+//   뜻을 바꾸지 않는다. 담당자 탭에서 구별 예보 입력을 뺐다)
 // - budget: 점검 범위 %(5 최우선까지 · 10 우선까지 · 20 차순위까지). 상태에는 비율(0.05·0.1·0.2)로 둔다
 // - cell: 100m 구역 id(<x>00_<y>00). 형식이 맞지 않으면 null
 // - view: risk_gu(점검 순위, 기본) | rain(강우 분포). 옛 보기 risk_seoul은 risk_gu로 연다
-// 오래되거나 깨진 값(없는 절·구·프리셋, 점검 범위, 깨진 rain, 보기, 동·구역 코드 형식)은 기본값으로 돌아간다(Review Focus 2·4).
+// 오래되거나 깨진 값(없는 절·구·프리셋, 점검 범위, 보기, 동·구역 코드 형식)은 기본값으로 돌아간다(Review Focus 2·4). 깨진 rain은 강우 미적용(위).
 import { normalizeInput, STORM } from './scenario.js';
 
 export const VIEWS = ['risk_gu', 'rain'];
 
-// 첫 화면은 담당자용 점검 순위(s3)다(F6). 대상 구 고르지 않음, 강우 시나리오 적용 안 함, 점검 범위 최우선까지(F12)
+// 첫 화면은 담당자용 점검 순위(s3)다(F6). 대상 구 고르지 않음, 점검 범위 최우선까지(F12).
+// 강우 시나리오 기본 = 기상청 예보 앞으로 3일(12-13 사용자 결정: "가까운 미래 비가 오니까 그전에 어디부터 점검해야 한다"가 이 화면의 메인)
 export const DEFAULT_STATE = Object.freeze({
-  section: 's3', gu: null, rain: Object.freeze({ kind: 'none' }), budget: 0.05, dong: null, cell: null, view: 'risk_gu',
+  section: 's3', gu: null, rain: Object.freeze({ kind: 'forecast', mode: 'all' }), budget: 0.05, dong: null, cell: null, view: 'risk_gu',
 });
+// 해시의 rain 값을 읽지 못할 때(옛 구별 예보 u<mm>, 모르는 토큰, 깨진 가상 호우): 기본(앞으로 3일)이 아니라 기본을 바꾸기 전과 같은 강우 미적용
+const UNREADABLE_RAIN = Object.freeze({ kind: 'none' });
 
 // 절 id는 옛 해시(#s1–#s6)를 그대로 받도록 유지하고 s7–s9를 더했다(F6). 화면 v3 Task 6에서 수업 대응 s11을,
 // Task 7에서 ⑧ 참고문헌 s10을 더했다. 화면 순서는 TABS가 정한다
@@ -62,7 +66,7 @@ function num(x) {
 // 범위 안 값을 슬라이더 간격에 맞춘다(min에서 step 단위로 가장 가까운 값).
 const snap = (x, { min, step }) => min + Math.round((x - min) / step) * step;
 
-// rain 값 하나를 강우 시나리오로 읽는다. 모르는 값·깨진 값이면 null(부르는 쪽이 기본값 none을 쓴다).
+// rain 값 하나를 강우 시나리오로 읽는다. 모르는 값·깨진 값이면 null(부르는 쪽이 UNREADABLE_RAIN = none을 쓴다).
 // 가상 호우는 네 값이 모두 유한한 숫자여야 하고, 강도·반경은 scenario.normalizeInput으로 STORM 범위에 맞춘 뒤
 // STORM 간격(강도 5mm, 반경 0.5km)에 맞춘다. 범위로 잘라 값이 바뀌었을 때만 adjusted: true를 붙인다(화면이 범위 밖 알림을 낸다.
 // 판정 R56). 범위 안 값을 간격에만 맞춘 경우(예: 87 → 85)는 범위 밖 값이 아니므로 adjusted를 두지 않는다(R56 보완).
@@ -101,7 +105,7 @@ export function parseHash(hash, meta) {
     const key = part.slice(0, eq);
     const v = part.slice(eq + 1);
     if (key === 'gu') s.gu = guIds.has(v) ? v : DEFAULT_STATE.gu;
-    else if (key === 'rain') s.rain = parseRain(v, presetIds, meta?.levels) ?? { ...DEFAULT_STATE.rain };
+    else if (key === 'rain') s.rain = parseRain(v, presetIds, meta?.levels) ?? { ...UNREADABLE_RAIN };
     else if (key === 'budget') s.budget = Object.hasOwn(BUDGET_BY_PCT, v) ? BUDGET_BY_PCT[v] : DEFAULT_STATE.budget;
     else if (key === 'dong') s.dong = DONG.test(v) ? v : DEFAULT_STATE.dong;
     else if (key === 'cell') s.cell = CELL.test(v) ? v : DEFAULT_STATE.cell;

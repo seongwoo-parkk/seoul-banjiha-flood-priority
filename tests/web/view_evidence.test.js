@@ -23,6 +23,7 @@ import { parsePcp, PARTS } from '../../functions/_lib/kma.js';
 import { INTERNAL_RE } from '../../web/js/labels.js';
 import { readPublic } from './repo_files.js';
 import { parseHash, toHash } from '../../web/js/state.js';
+import { SCENARIO_OPTIONS } from '../../web/js/view_scenario.js';
 import { CODE_RE, titleLabel, noteLabel, NOTE_LABELS } from '../../web/js/labels.js';
 import { REF_GROUPS } from '../../web/js/refs.js';
 
@@ -861,9 +862,12 @@ test('s9 ⑥-5 forecast-input box: how it works, three limits, fixed slide-style
       + ' 50mm 이상 사전 점검·연락 권고(상위 20% 제안) · 경계 30·50mm = 기상청 예보 구간 경계 · 제안 범위는 단추로만 적용',
     '예보를 받지 못하면 = 실패 안내 한 줄과 강우 미적용 순위, 다른 시나리오는 그대로',
   ]);
-  // 최종 수정 G7: "강수확률"은 담당자 탭 4–7일 뒤 상자의 "비 올 가능성"과 같은 값임을 한 줄로
-  assert.deepEqual(S9_FORECAST.read, ['담당자 탭 강우 시나리오 = 기상청 예보 앞으로 24시간 · 기상청 예보 일주일 내 · 예보 가정(시연) 이틀 뒤 시간당 40·60mm',
+  // 최종 수정 G7: "강수확률"은 담당자 탭 4–7일 뒤 상자의 "비 올 가능성"과 같은 값임을 한 줄로.
+  // 12-13: 담당자 탭 메뉴 이름·순서(기본 = 앞으로 3일)를 그대로 옮긴다(SCENARIO_OPTIONS와 같은 글자)
+  assert.deepEqual(S9_FORECAST.read, ['담당자 탭 강우 시나리오 = 기상청 예보 앞으로 3일(4–7일은 비 올 가능성) · 기상청 예보 앞으로 24시간 · 예보 가정(시연) 이틀 뒤 시간당 40·60mm',
     '강수확률 = 담당자 탭 "4–7일 뒤 비 올 가능성·날씨" 상자의 비 올 가능성(%)과 같은 값']);
+  for (const [key, name] of SCENARIO_OPTIONS.filter(([k]) => k === 'fcall' || k === 'fc24')) assert.ok(S9_FORECAST.read[0].includes(name), key);
+  assert.doesNotMatch(S9_FORECAST.read[0], /일주일/);
   for (const t of [...S9_FORECAST.how, ...S9_FORECAST.read, ...S9_FORECAST.limit]) assert.doesNotMatch(t, /4–7일째/, t);
   // 최종 수정 G4: 바닥글 자료 출처에 기상청
   assert.ok(readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8').includes('<li>기상청 단기·중기예보(공공데이터포털)</li>'));

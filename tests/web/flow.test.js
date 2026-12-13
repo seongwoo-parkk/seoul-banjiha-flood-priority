@@ -117,6 +117,52 @@ test('flowHtml: one ordered list, six data-flow-step markers per prefix in order
   assert.throws(() => flowHtml(), RangeError);
 });
 
+// 사용자 지시(12-13): 2단계 "조건 7개의 연관을 학습해 결합" 바로 아래에 7개 조건의 연관 방향(학습 결과)을 적는다.
+// 근거 = reports/course/e3/shap_curves.json(⑤-7 그림 원자료, 서비스 모형 G1 전체 재적합의 특성 값 구간별 평균 점수 기여도)
+const DIRECTION = '조건별 연관 방향(학습 결과, 예측을 올리는 쪽): 강우 많을수록 · 주변보다 낮은 땅 · 완만한 경사 · '
+  + '1980년대 중반–1990년대 중반 사용승인 · 낮은 층수(5층 이상은 크게 낮춤) · 세대 수 많을수록 · 2010·2011년 침수흔적 안·바로 옆';
+const DIRECTION_NOTE = '고정 조건 6개의 방향 = 다른 고정 조건과 영향이 섞인 평균 몫(⑤-7 AI 모형 해석 그림)';
+
+test('step 2: the direction of each of the 7 learned associations sits right below the "조건 7개의 연관" line', () => {
+  const ls = FLOW_STEPS[1].lines;
+  const at = ls.findIndex((t) => t.includes('조건 7개의 연관을 학습해 결합'));
+  assert.ok(at >= 0);
+  assert.equal(ls[at + 1], DIRECTION);
+  assert.equal(ls[at + 2], DIRECTION_NOTE);
+});
+
+test('step 2 directions match the learned curves (reports/course/e3/shap_curves.json)', () => {
+  const { curves } = JSON.parse(readFileSync(new URL('../../reports/course/e3/shap_curves.json', import.meta.url), 'utf8'));
+  const c = (k) => ({ x: curves[k].x_mid, m: curves[k].mean });
+  const first = (k) => c(k).m[0];
+  const last = (k) => c(k).m.at(-1);
+  // 강우 많을수록: 곡선이 줄지 않음(단조 제약)
+  const rain = c('rain60').m;
+  assert.ok(rain.every((v, i) => i === 0 || v >= rain[i - 1] - 1e-9) && last('rain60') > first('rain60'));
+  // 주변보다 낮은 땅: 상대 고도 음수 구간 평균 > 양수 구간 평균
+  const side = (k, pick) => { const { x, m } = c(k); const v = m.filter((_, i) => pick(x[i])); return v.reduce((s, y) => s + y, 0) / v.length; };
+  assert.ok(side('rel_elev', (x) => x < 0) > 0 && side('rel_elev', (x) => x > 0) < 0);
+  // 완만한 경사: 가장 완만한 구간이 최댓값, 경사 2도 이상 구간은 모두 0 아래
+  const slope = c('slope_c');
+  assert.equal(Math.max(...slope.m), first('slope_c'));
+  assert.ok(slope.m.every((v, i) => slope.x[i] < 2 || v < 0));
+  // 1980년대 중반–1990년대 중반 사용승인: 0보다 큰 구간이 모두 1983–1998년 안, 최댓값도 그 안
+  const apr = c('apr_year');
+  const pos = apr.x.filter((_, i) => apr.m[i] > 0);
+  assert.ok(pos.length > 0 && pos.every((x) => x >= 1983 && x <= 1998), pos.join(','));
+  // 낮은 층수(5층 이상은 크게 낮춤): 가장 높은 층 구간이 최솟값이고 그 값이 다른 구간보다 0.5 이상 낮음
+  const grnd = c('grnd');
+  assert.equal(Math.min(...grnd.m), last('grnd'));
+  assert.ok(grnd.x.at(-1) >= 5 && grnd.m.slice(0, -1).every((v) => v - last('grnd') >= 0.5));
+  // 세대 수 많을수록: 마지막 구간 > 첫 구간, 마지막 구간이 최댓값
+  assert.ok(last('lunits') > first('lunits') && Math.max(...c('lunits').m) === last('lunits'));
+  // 2010·2011년 침수흔적 안·바로 옆: 첫 구간(거리 1m 미만)이 최댓값이고 0보다 큼, 거리 20m 이상 구간은 모두 첫 구간의 1/5 미만
+  // (500·750m 근처에 작은 양의 구간 0.07·0.14가 있어 "20m 밖은 모두 0 아래"는 틀림 — 첫 구간 1.48과 비교해 작은 값)
+  const trace = c('ld1011');
+  assert.ok(trace.x[0] < 1 && first('ld1011') > 0 && Math.max(...trace.m) === first('ld1011'));
+  assert.ok(trace.m.every((v, i) => trace.x[i] < 20 || v < first('ld1011') / 5));
+});
+
 test('index.html: the official tab has a collapsed #s3-how box right after the usage block, filled at run time', () => {
   const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
   const tag = html.match(/<details id="s3-how"[^>]*>/)?.[0];
@@ -126,7 +172,9 @@ test('index.html: the official tab has a collapsed #s3-how box right after the u
   const s3 = html.slice(html.indexOf('<section id="s3"'), html.indexOf('<section id="s4"'));
   const at = (m) => s3.indexOf(m);
   assert.ok(at('<div class="usage">') >= 0 && at('<div class="usage">') < at('<details id="s3-how"'), 'after the usage block');
-  assert.ok(at('<details id="s3-how"') < at('id="s3-action"'), 'before the forecast action box');
+  // 12-13: 예보 권고 상자는 오른쪽 칸을 떠나 지도 격자 위 "다가오는 비" 띠로 옮겼다. 산정 방법 상자는 오른쪽 칸의 마지막 블록이다
+  assert.ok(at('id="s3-action"') >= 0 && at('id="s3-action"') < at('<div class="s3-grid">'), 'the forecast action box is in the band above the grid');
+  assert.match(s3.slice(at('<details id="s3-how"')), /^<details id="s3-how"[^>]*>[\s\S]*?<\/details>\s*<\/div>\s*<\/div>/, 'last block of the right column');
   // 단계 표지는 화면 모듈이 그릴 때만 생긴다(smoke가 페이지 HTML에서 세므로 원본·주석에 없다)
   assert.equal(count(html, 'data-flow-step'), 0);
 });

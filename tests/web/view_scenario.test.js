@@ -21,6 +21,7 @@ import {
   LEGEND_GU_LINE, SELECTED_GU_WEIGHT, LEGEND_MAX_ZOOM_LOSS, STRIP_MIN_ZOOM, LEGEND_STRIP,
   forecastNotices, actionBoxHtml, midtermHtml, applyForecast, resolveRain, forecastFailedText, FORECAST_LOADING, TINY_FORECAST_MM,
   forecastBoxNotes, shownMm, createRainResolver, rainResolver, FAIL_REUSE_MS, staleOnStart, forecastSource,
+  UPCOMING_LABEL, atLabel, upcomingHead, upcomingSub, paddedZoom, UPCOMING_MORE, MIDTERM_LOADING,
 } from '../../web/js/view_scenario.js';
 import { SCOPE_LINE, SCOPE_LINE_DONG, CELL_OTHER_LINE, DOUBLE_LINE, SELECTED_LINE, selectedCellLayer } from '../../web/js/map.js';
 import { parseHash, toHash, DEFAULT_STATE } from '../../web/js/state.js';
@@ -78,7 +79,8 @@ const BANNED = /점수|구 평균|서울 평균|배수|위험도|상대 위험|�
 const banned = (t) => BANNED.test(t.replaceAll('침수 확률 아님', ''));
 
 test('fixed strings of the inspection screen', () => {
-  assert.equal(HEADER, '반지하 침수 사전 점검 순위');
+  // 12-13 사용자 결정: 다가오는 비가 이 화면의 메인 → 제목 "비 오기 전 반지하 점검·연락 순서"(부제는 그대로)
+  assert.equal(HEADER, '비 오기 전 반지하 점검·연락 순서');
   assert.equal(SUBHEADER, '참고자료 · 구 내 상대 순위 · 침수 확률 아님 · 자료 기준: 건축물대장 2026.10');
   assert.equal(USAGE_TITLE, '사용 시점');
   assert.deepEqual(USAGE_LINES, [
@@ -97,10 +99,12 @@ test('fixed strings of the inspection screen', () => {
   assert.deepEqual(LEGEND_LINES, ['검은 테두리(흰 바깥선) = 선택한 점검 범위', '순위 밖 구역도 침수 가능']);
   assert.equal(LEGEND_GU_LINE, '구 경계(고른 구는 굵은 선)');
   assert.equal(SCENARIO_LABEL, '강우 시나리오');
-  // 예보 Task 5: 적용 안 함 → 기상청 예보 둘 → 예보 가정(시연) 둘 → 과거 호우 재현 둘 → 가상 강우 집중
-  assert.deepEqual(SCENARIO_OPTIONS, [['none', '적용 안 함'], ['fc24', '기상청 예보 앞으로 24시간'], ['fcall', '기상청 예보 일주일 내'],
+  // 12-13 사용자 결정(기본 = 기상청 단기예보 앞으로 3일): 앞으로 3일 → 앞으로 24시간 → 예보 가정(시연) 둘 → 과거 호우 재현 둘 → 가상 강우 집중 → 적용 안 함.
+  // 앞으로 3일 이름의 "4–7일은 …"은 브리프의 "강수확률" 대신 4–7일 뒤 상자와 같은 "비 올 가능성"(담당자 탭 금지어 "확률")
+  assert.deepEqual(SCENARIO_OPTIONS, [['fcall', '기상청 예보 앞으로 3일(4–7일은 비 올 가능성)'], ['fc24', '기상청 예보 앞으로 24시간'],
     ['fx40', '예보 가정(시연): 이틀 뒤 시간당 40mm'], ['fx60', '예보 가정(시연): 이틀 뒤 시간당 60mm'],
-    ['p2022', '과거 호우 재현 2022.8.8'], ['p2025', '과거 호우 재현 2025.8.13'], ['storm', '가상 강우 집중']]);
+    ['p2022', '과거 호우 재현 2022.8.8'], ['p2025', '과거 호우 재현 2025.8.13'], ['storm', '가상 강우 집중'], ['none', '적용 안 함']]);
+  assert.equal(SCENARIO_OPTIONS[0][0], scenarioKey(DEFAULT_STATE.rain)); // 메뉴 맨 앞 = 기본 강우 시나리오
   assert.equal(BUDGET_LABEL, '점검 범위');
   assert.deepEqual(BUDGET_OPTIONS, [[5, '최우선까지'], [10, '우선까지'], [20, '차순위까지']]);
   // 보조 문구(이 작업에서 정함): 강우 시나리오 적용 중에만 보이는 지도 보기 선택, 강우 범례, 안내 한 문장
@@ -259,7 +263,7 @@ test('tierModel guard: a non-finite cell value skips tiering for that render and
 
 test('scenario menu: select key of a rain choice and the rain of a menu key', () => {
   assert.deepEqual([NONE, STORM_IN, { kind: 'preset', id: 'p2022' }, P2025].map(scenarioKey), ['none', 'storm', 'p2022', 'p2025']);
-  assert.deepEqual(SCENARIO_OPTIONS.map((o) => o[0]), ['none', 'fc24', 'fcall', 'fx40', 'fx60', 'p2022', 'p2025', 'storm']);
+  assert.deepEqual(SCENARIO_OPTIONS.map((o) => o[0]), ['fcall', 'fc24', 'fx40', 'fx60', 'p2022', 'p2025', 'storm', 'none']);
   // 예보 종류: 메뉴 값 ↔ 강우 시나리오 왕복(그리기 직전 값 mmById·baseLabel이 붙어도 같은 메뉴 값)
   for (const [key, rain] of [['fc24', { kind: 'forecast', mode: 'h24' }], ['fcall', { kind: 'forecast', mode: 'all' }], ['fx40', { kind: 'fxassume', mm: 40 }], ['fx60', { kind: 'fxassume', mm: 60 }]]) {
     assert.deepEqual(rainForChoice(key, {}), rain, key);
@@ -562,6 +566,37 @@ test('cellFitPlan: a legend strip along the map bottom when the card costs too m
   assert.match(pad, /for \(const view of \['risk_gu', 'rain'\]\)/);
 });
 
+// 12-13(다가오는 비 띠로 1536×864 지도가 약 404px): 여백이 지도보다 크면 Leaflet getBoundsZoom은 음수 비율 → NaN → Infinity → 최대 줌을 돌려준다.
+// 그래서 범례 카드 아래 여백(위 44 + 카드 351 + 출처란 24 = 419px) 맞춤이 "줌이 가장 높은 쪽"으로 뽑혀 지도가 구 한 귀퉁이를 줌 15로 보였다(Chrome 실측).
+// fitMap의 zoomFor는 paddedZoom을 거쳐, 맞출 자리가 없는 여백은 -Infinity(고를 수 없음)로 본다
+test('paddedZoom: a padding larger than the map cannot fit (Leaflet would answer its maximum zoom); the legend plan then skips it', () => {
+  // getBoundsZoom 흉내(Leaflet 1.9.4): 범위가 bw × bh px로 보이는 줌 13 기준, 음수 비율은 NaN → Infinity, 0.25 단위로 내림, 지도 최소·최대 줌 10–18
+  const leafletLike = (W, H, bw, bh) => (o) => {
+    const s = Math.min((W - o.paddingTopLeft[0] - o.paddingBottomRight[0]) / bw, (H - o.paddingTopLeft[1] - o.paddingBottomRight[1]) / bh);
+    let z = 13 + Math.log2(s);
+    if (Number.isNaN(z)) z = Infinity;
+    return Math.min(o.maxZoom, Math.max(10, Math.min(18, Math.floor(z * 4) / 4)));
+  };
+  const [W, H] = [872, 402]; // 1536×864 앞으로 3일 화면의 지도(실측 872×402), 은평구 공개 칸(줌 13에서 약 322×459px)
+  const padOf = (o) => [o.paddingTopLeft[0] + o.paddingBottomRight[0], o.paddingTopLeft[1] + o.paddingBottomRight[1]];
+  const raw = leafletLike(W, H, 322, 459);
+  assert.deepEqual(cellFitPlan(LEGEND_ROOM, raw).options.paddingBottomRight, [60, 24 + LEGEND_ROOM[1]]); // 고치기 전(재현): 아래 여백이 뽑힘
+  const safe = (o) => paddedZoom([W, H], padOf(o), () => raw(o), o.maxZoom);
+  assert.deepEqual(cellFitPlan(LEGEND_ROOM, safe), { float: true, options: { ...FIT_CELLS, paddingTopLeft: [16 + LEGEND_ROOM[0], 44] } });
+  assert.equal(safe(FIT_CELLS), 12.5);
+  assert.equal(paddedZoom([W, H], [76, 68], () => 12.5, 15), 12.5);
+  assert.equal(paddedZoom([W, H], [76, 68], () => 17, 15), 15);
+  let called = 0;
+  for (const p of [[76, 402], [76, 419], [872, 10], [900, 10]]) assert.equal(paddedZoom([W, H], p, () => { called += 1; return 15; }, 15), -Infinity, String(p));
+  assert.equal(called, 0); // 맞출 자리가 없으면 Leaflet에 묻지 않는다
+  // 넉넉한 지도(1536×864 강우 미적용 540px)에서는 지금과 같은 계획
+  assert.deepEqual(cellFitPlan(LEGEND_ROOM, (o) => paddedZoom([883, 540], padOf(o), () => leafletLike(883, 540, 322, 459)(o), o.maxZoom)),
+    cellFitPlan(LEGEND_ROOM, leafletLike(883, 540, 322, 459)));
+  const src = readFileSync(new URL('../../web/js/view_scenario.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const fit = src.slice(src.indexOf('function fitMap('), src.indexOf('function openMap('));
+  assert.match(fit, /const zoomFor = \(o\) => \{[\s\S]*paddedZoom\(\[size\.x, size\.y\], \[p\.x, p\.y\], \(\) => map\.m\.getBoundsZoom\(map\.cellFit, false, p\), o\.maxZoom\);/);
+});
+
 test('noticeLines: the guard notice comes first and the scenario notices stay', () => {
   assert.deepEqual(noticeLines(null, []), []);
   assert.deepEqual(noticeLines(null, ['above80', 'outside_seoul']), [NOTICE_TEXT.above80, NOTICE_TEXT.outside_seoul]);
@@ -636,7 +671,7 @@ const UNDECIDED = /미정|임시|미확인|준비 중|미구현|확인 필요|�
 const screenClean = (t) => { assert.doesNotMatch(t, FIELD_OR_TOKEN, t); assert.doesNotMatch(t, UNDECIDED, t); assert.ok(!banned(t), t); };
 const textOf = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
-// 수정 1회차(시각 검토 I2): 지도 위 알림은 한 줄(1536×864에서 지도·범례 아래 끝이 첫 화면 안). 설명 줄(5km·일주일 내·가정)은 권고 상자로 옮긴다
+// 수정 1회차(시각 검토 I2): 지도 위 알림은 한 줄(1536×864에서 지도·범례 아래 끝이 첫 화면 안). 설명 줄(5km·앞으로 3일·가정)은 권고 상자로 옮긴다
 test('forecastNotices: one compact line above the map; explanatory notes go to the action box', () => {
   // 최종 수정 A(Ruling 22): 알림의 최대 = 단계 근거와 같은 값(구를 덮는 예보 격자의 원 예보값 최대)과 그 격자의 원문
   const real = forecastNotices({ maxMm: 33.4, nearestRaw: '30.0~50.0mm', baseLabel: '7일 5시 발표', mode: 'h24' });
@@ -648,7 +683,8 @@ test('forecastNotices: one compact line above the map; explanatory notes go to t
   const assume = forecastNotices({ maxMm: 40, nearestRaw: '30.0~50.0mm', baseLabel: null, mode: 'assume' });
   assert.deepEqual(assume, ['가정 값: 서울 전체 시간당 40mm(기상청 예보 구간 30.0~50.0mm에 해당)']);
   assert.deepEqual(forecastBoxNotes('h24'), ['예보 격자 5km → 구 안 강우 차이는 작고 구 사이 차이가 큽니다.']);
-  assert.deepEqual(forecastBoxNotes('all'), ['일주일 내 = 1시간 단위 예보가 있는 약 3일 안의 최대입니다.', '예보 격자 5km → 구 안 강우 차이는 작고 구 사이 차이가 큽니다.']);
+  // 12-13: 메뉴 이름 "앞으로 3일"에 맞춘 기간 설명(옛 "일주일 내 = …")
+  assert.deepEqual(forecastBoxNotes('all'), ['앞으로 3일 = 1시간 단위 단기예보가 있는 기간(약 3일) 안의 최대입니다.', '예보 격자 5km → 구 안 강우 차이는 작고 구 사이 차이가 큽니다.']);
   assert.deepEqual(forecastBoxNotes('assume'), ['서울 전체에 같은 비를 넣어 구 안 순서는 거의 그대로입니다.']);
   for (const t of [...real, ...tiny, ...assume, ...['h24', 'all', 'assume'].flatMap(forecastBoxNotes), FORECAST_LOADING]) {
     screenClean(t);
@@ -736,7 +772,7 @@ test('actionBoxHtml: three levels, a suggested range button only for contact and
   // 수정 1회차: 설명 줄(forecastBoxNotes)은 상자 끝 안내로, 단계 기준 줄의 "사전 점검·연락"은 한 덩어리(가운뎃점이 줄 머리에 오지 않게, 시각 검토 M5)
   const withNotes = actionBoxHtml(actionLevel(12), null, null, forecastBoxNotes('all'));
   assert.equal((withNotes.match(/<p class="note">/g) ?? []).length, 3);
-  assert.ok(withNotes.includes('<p class="note">일주일 내 = 1시간 단위 예보가 있는 약 3일 안의 최대입니다.</p>'));
+  assert.ok(withNotes.includes('<p class="note">앞으로 3일 = 1시간 단위 단기예보가 있는 기간(약 3일) 안의 최대입니다.</p>'));
   assert.match(inspect, /<span class="nowrap">사전 점검·연락<\/span>/);
   // 시각 검토 M3: 단추는 같은 탭 구역 상세 단추와 같은 모양(32px, --vw-primary 테두리, 모서리 4px), 상자 모서리는 카드와 같은 8px
   const css = readFileSync(new URL('../../web/css/main.css', import.meta.url), 'utf8');
@@ -850,7 +886,7 @@ test('applyForecast: interpolated zone rain, covering-grid maximum and its text,
   assert.match(a.nearestRaw, /^\d+\.0mm$/);
   assert.equal(rainScenarioName(a.rain), '기상청 예보 앞으로 24시간 · 7일 5시 발표');
   assert.ok(tierModel(cells, a.rankRain, REAL_META.levels).tiers.size === cells.length);
-  // 일주일 내는 all 값(h24 + 1)과 중기예보를 쓴다
+  // 앞으로 3일은 all 값(h24 + 1)과 중기예보를 쓴다
   const w = applyForecast({ kind: 'forecast', mode: 'all' }, cells, fc, MID);
   assert.ok(Math.abs(w.rain.mmById.get(cells[0].id) - a.rain.mmById.get(cells[0].id) - 1) < 1e-9);
   assert.equal(w.maxMm, a.maxMm + 1);
@@ -967,7 +1003,7 @@ test('resolveRain: other scenarios pass through; forecast and assumption attach 
   assert.equal(h.failed, null);
   assert.equal(h.maxMm, 33);
   assert.equal(h.action.level, 'contact');
-  // 일주일 내: 중기예보도 받는다. 중기예보를 못 받아도 예보는 적용하고 4–7일 뒤 상자는 "연결 안 됨"
+  // 앞으로 3일: 중기예보도 받는다. 중기예보를 못 받아도 예보는 적용하고 4–7일 뒤 상자는 "연결 안 됨"
   const w = fakeSrc({ midterm: async () => { throw new ForecastError('기상청 응답 시간 초과'); } });
   const week = await resolveRain({ kind: 'forecast', mode: 'all' }, cells, w.src);
   assert.equal(week.failed, null);
@@ -1089,7 +1125,7 @@ test('rain resolver: reuse per gu and scenario, refetch on change, failures kept
 });
 
 // 최종 수정 D2(Ruling 24, 기능 검토 M2): 받은 예보와 실패는 서울 전체 하나(시나리오 기준)로 기억하고 구별 계산만 따로 한다. 실패 중 구를 바꾸거나
-// ③↔④(다른 구)·앞으로 24시간↔일주일 내를 오가도 60초 동안은 묶음 16개를 다시 받지 않는다(시간 초과면 바꿀 때마다 약 9.7초 기다렸다)
+// ③↔④(다른 구)·앞으로 24시간↔앞으로 3일을 오가도 60초 동안은 묶음 16개를 다시 받지 않는다(시간 초과면 바꿀 때마다 약 9.7초 기다렸다)
 test('a forecast failure is shared by every gu and both forecast modes for 60 s, then fetched again', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 5_000_000 });
   const calls = [];
@@ -1106,10 +1142,106 @@ test('a forecast failure is shared by every gu and both forecast modes for 60 s,
     assert.equal(x.failed, '기상청 응답 시간 초과', gu);
   }
   assert.equal(parts(), 16);                                                                    // 구·모드를 바꿔도 다시 받지 않음
-  assert.equal(calls.filter((u) => u.startsWith('/api/midterm')).length, 1);                     // 중기예보 실패도 60초 기억(일주일 내 두 번에 1회)
+  assert.equal(calls.filter((u) => u.startsWith('/api/midterm')).length, 1);                     // 중기예보 실패도 60초 기억(앞으로 3일 두 번에 1회)
   t.mock.timers.tick(61_000);
   await r.resolve(FC24, '11500', realCells('11500'));
   assert.equal(parts(), 32);                                                                    // 60초 뒤 다시 받는다
+});
+
+// 12-13 rf-review I1: 기본 화면(앞으로 3일)이 예보를 기다리므로 느리거나 멈춘 응답에도 순위를 그린다. 단기예보는 10초 뒤 실패 경로(실패 안내 +
+// 강우 미적용 순위), 4–7일 뒤 중기예보는 순위를 붙잡지 않는다: 단기예보가 오면 바로 그리고 4–7일 뒤 상자는 "불러오는 중" → 오면 채우고, 3초가
+// 지나면 지금의 "못 받음" 줄. 실제 화면 경로(forecastSource → fetchForecast·fetchMidterm)를 가짜 fetch와 가짜 시계로 본다
+const flushAll = () => new Promise((r) => { setImmediate(r); });
+const jsonOf = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+// 서버 응답 꼴: 묶음 0에 격자 32개 모두(브라우저는 묶음 소속을 보지 않는다), 나머지 묶음은 빈 배열
+const partOf = (u) => {
+  const part = Number(new URL(String(u), 'https://example.test').searchParams.get('part'));
+  const grids = part !== 0 ? [] : COORDS.map((c) => ({ nx: c.nx, ny: c.ny, h24: { mm: 33, raw: '30.0~50.0mm', at: '2026-12-14T09:00+09:00' },
+    all: { mm: 40, raw: '30.0~50.0mm', at: '2026-12-15T03:00+09:00', until: '2026-12-16T23:00+09:00' } }));
+  return { base: '2026-12-13T17:00+09:00', grids, unparsed: 0 };
+};
+const fakeApi = ({ forecast = 'ok', midterm = 'ok' } = {}) => async (u) => {
+  const s = String(u);
+  const mode = s.startsWith('/api/forecast') ? forecast : midterm;
+  if (mode === 'hang') return new Promise(() => {});
+  return jsonOf(s.startsWith('/api/forecast') ? partOf(s) : MID);
+};
+const FCALL_RAIN = { kind: 'forecast', mode: 'all' };
+const gridsCtx = () => ({ loadForecastGrids: async () => COORDS });
+
+test('a hanging short-term forecast ends in the failure path (notice + no-rain ranking) after 10 s', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cells = realCells('11380');
+  let r = null;
+  const p = resolveRain(FCALL_RAIN, cells, forecastSource(gridsCtx(), fakeApi({ forecast: 'hang' }))).then((x) => { r = x; });
+  await flushAll();
+  t.mock.timers.tick(9_999);
+  await flushAll();
+  assert.equal(r, null);                                                                       // 10초까지는 기다린다(받는 중 줄)
+  t.mock.timers.tick(1);
+  await p;
+  assert.deepEqual([r.failed, r.rain, r.rankRain, r.action], ['예보 서버 응답 시간 초과', NONE, NONE, null]);
+  assert.equal(forecastFailedText(r.failed), '기상청 예보를 불러오지 못했습니다(예보 서버 응답 시간 초과). 강우 미적용 순위를 표시합니다.');
+  screenClean(forecastFailedText(r.failed));
+  assert.deepEqual([...tierModel(cells, r.rankRain, REAL_META.levels).tiers], [...tierModel(cells, NONE, REAL_META.levels).tiers]);
+  // 해석기(③·④ 공용)도 같은 실패를 60초 동안 다시 쓴다(멈춘 서버에 다시 10초씩 기다리지 않음)
+  const resolver = createRainResolver(forecastSource(gridsCtx(), fakeApi({ forecast: 'hang' })));
+  const q = resolver.resolve(FCALL_RAIN, '11380', cells);
+  await flushAll();
+  t.mock.timers.tick(10_000);
+  assert.equal((await q).failed, '예보 서버 응답 시간 초과');
+  assert.equal(resolver.ready(FCALL_RAIN, '11380'), true);
+});
+
+test('a hanging midterm does not hold back the ranking: the band shows loading, then the missing-midterm line after 3 s', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cells = realCells('11380');
+  const r = await resolveRain(FCALL_RAIN, cells, forecastSource(gridsCtx(), fakeApi({ midterm: 'hang' }))); // 시계를 돌리지 않아도 끝난다
+  assert.deepEqual([r.failed, r.action.level, r.maxMm], [null, 'contact', 40]);
+  assert.equal(r.rankRain, r.rain);                                                            // 예보 순위
+  assert.equal(r.mid, null);
+  assert.ok(r.midPending instanceof Promise);
+  assert.equal(upcomingHead(r, '은평구'), '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 3일: 최대 시간당 40mm(12월 15일(화) 3시) → 사전 연락 권고');
+  const loading = textOf(midtermHtml(r.mid, true));
+  assert.match(loading, /^4–7일 뒤 비 올 가능성·날씨\(기상청 중기예보\) 기상청 중기예보를 불러오는 중입니다\.$/);
+  screenClean(loading);
+  t.mock.timers.tick(3_000);
+  assert.equal(await r.midPending, null);
+  assert.deepEqual([r.mid, r.midPending], [null, null]);                                      // 못 받음 = 지금의 실패 줄
+  assert.match(textOf(midtermHtml(r.mid)), /기상청 중기예보를 불러오지 못했습니다\./);
+});
+
+test('normal path unchanged: the midterm that is already in is drawn with the ranking; a slower one fills the box when it arrives', async () => {
+  const cells = realCells('11380');
+  const now = await resolveRain(FCALL_RAIN, cells, fakeSrc().src);
+  assert.deepEqual([now.mid, now.midPending], [MID, null]);
+  const r = await resolveRain(FCALL_RAIN, cells, forecastSource(gridsCtx(), fakeApi()));
+  if (r.midPending) await r.midPending;                                                        // 실제 받기 경로: 늦어도 도착하면 채운다
+  assert.deepEqual([r.mid, r.midPending, r.failed, r.action.level], [MID, null, null, 'contact']);
+  let release;
+  const slow = { ...fakeSrc().src, midterm: () => new Promise((res) => { release = () => res(MID); }) };
+  const s = await resolveRain(FCALL_RAIN, cells, slow);
+  assert.deepEqual([s.mid, s.midPending instanceof Promise], [null, true]);
+  release();
+  assert.equal(await s.midPending, MID);
+  assert.deepEqual([s.mid, s.midPending], [MID, null]);
+  // 앞으로 24시간·예보 가정은 중기예보를 받지 않는다(지금과 같음)
+  for (const rain of [{ kind: 'forecast', mode: 'h24' }, { kind: 'fxassume', mm: 60 }]) {
+    const x = await resolveRain(rain, cells, fakeSrc().src);
+    assert.deepEqual([x.mid, x.midPending], [undefined, null], rain.kind);
+  }
+});
+
+// 화면: 4–7일 뒤 상자는 받는 중이면 "불러오는 중", 늦게 온 중기예보는 그 그리기가 아직 마지막일 때만(drawToken) 그 상자만 다시 그린다
+test('the screen fills the 4–7-day box when a late midterm arrives, only if no newer drawing started', () => {
+  const src = readFileSync(new URL('../../web/js/view_scenario.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const render = src.slice(src.indexOf('async function render(state)'));
+  assert.match(render.slice(render.indexOf('drawCells(map, state, cells, applied);')),
+    /^drawCells\(map, state, cells, applied\);\s*drawn = \{ gu: state\.gu, rain: state\.rain \};\s*if \(applied\.failed\) setStatus\(forecastFailedText\(applied\.failed\), true\);\s*applied\.midPending\?\.then\(\(\) => \{ if \(token === drawToken\) renderMidterm\(applied\); \}\);/);
+  const mid = src.slice(src.indexOf('function renderMidterm('), src.indexOf('function setTag('));
+  assert.match(mid, /midtermHtml\(applied\.mid, Boolean\(applied\.midPending\)\)/);
+  assert.match(src.slice(src.indexOf('function renderForecastBoxes('), src.indexOf('function renderMidterm(')), /renderMidterm\(shown \? applied : null\);/);
+  assert.equal(MIDTERM_LOADING, '기상청 중기예보를 불러오는 중입니다.');
 });
 
 // 최종 수정 D1(Ruling 24, 기능 검토 M1): 그리기를 시작할 때 구나 강우 시나리오가 마지막 그림과 다르면(예보가 아니어도) 앞 그림의 알림·권고 상자·
@@ -1142,4 +1274,168 @@ test('loading a new forecast clears the previous notices, action box, 4–7-day 
   const sync = src.slice(src.indexOf('function syncControls('), src.indexOf('async function render('));
   assert.match(sync, /setTag\(picked && !waiting \? scenarioTag\(state\.rain\) : null\)/);
   assert.match(render.slice(render.indexOf('await ctx.loadCells('), render.indexOf('resolver.resolve(')), /if \(waiting\) setStatus\(FORECAST_LOADING\);/);
+});
+
+// ---- 12-13 사용자 결정: 다가오는 비(기상청 단기예보 앞으로 3일)를 담당자 화면의 메인으로 ----
+// 기본 강우 시나리오 = 앞으로 3일(fcall). 입력 줄 아래·지도 격자 위 전폭 "다가오는 비" 띠에 머리 줄(구 · 예보 기간 · 구를 덮는 예보 격자 최대와 그 시각
+// → 권고 단계), 근거 줄, 권고 상자(제목 없이: 단계 이름은 머리 줄), 4–7일 뒤 상자. 예보 밖 시나리오·예보 실패·받는 중에는 띠를 감춘다(지금까지와 같은 정보)
+const MAX_AT = '2026-12-09T03:00+09:00';
+test('다가오는 비 head: gu, forecast span, covering-grid maximum with the time it is forecast, then the action level', () => {
+  assert.equal(UPCOMING_LABEL, '다가오는 비');
+  // 때 = 4–7일 뒤 상자의 날짜 표기 + 시(KST 벽시계)
+  assert.equal(atLabel('2026-12-15T15:00+09:00'), '12월 15일(화) 15시');
+  assert.equal(atLabel('2026-12-14T00:00+09:00'), '12월 14일(월) 0시');
+  for (const bad of [null, undefined, '', '2026-12-15', '2026-12-15T15:00Z', 15]) assert.equal(atLabel(bad), null, String(bad));
+  const cells = realCells('11380');
+  // 앞으로 3일 = all 값(h24 + 1)과 그 시각, 앞으로 24시간 = h24 값과 그 시각
+  const fc = fakeForecast(33.4);
+  const all = applyForecast({ kind: 'forecast', mode: 'all' }, cells, fc, MID);
+  assert.deepEqual([all.mode, all.maxAt], ['all', '2026-12-08T15:00+09:00']);
+  assert.equal(upcomingHead(all, '은평구'), '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 3일: 최대 시간당 34.4mm(12월 8일(화) 15시) → 사전 연락 권고');
+  const h24 = applyForecast({ kind: 'forecast', mode: 'h24' }, cells, fc, null);
+  assert.deepEqual([h24.mode, h24.maxAt], ['h24', '2026-12-07T15:00+09:00']);
+  assert.equal(upcomingHead(h24, '은평구'), '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 24시간: 최대 시간당 33.4mm(12월 7일(월) 15시) → 사전 연락 권고');
+  // 때 = 최대를 낸 덮는 격자의 시각(다른 격자의 시각이 아니다). 단계 = 원 예보값 최대(60 → 사전 점검·연락 권고)
+  const p = nearestGrid(cells[0].ll, COORDS);
+  const own = (c) => c.nx === p.nx && c.ny === p.ny;
+  const field = fieldForecast((c) => (own(c) ? 60 : 40));
+  field.grids = field.grids.map((g) => (own(g) ? { ...g, all: { ...g.all, at: MAX_AT } } : g));
+  const top = applyForecast({ kind: 'forecast', mode: 'all' }, cells, field, MID);
+  assert.equal(top.maxAt, MAX_AT);
+  const inspect = upcomingHead(top, '은평구');
+  assert.equal(inspect, '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 3일: 최대 시간당 60mm(12월 9일(수) 3시) → 사전 점검·연락 권고');
+  assert.equal(inspect.split('사전 점검·연락 권고').length - 1, 1); // 띠 안에서 단계 이름은 머리 줄 한 번(smoke가 센다)
+  // 비가 없으면(0mm) 시각을 붙이지 않는다(같은 값이면 이른 시각이라 뜻이 없다). 시각을 읽지 못해도 뺀다
+  const dry = applyForecast({ kind: 'forecast', mode: 'h24' }, cells, fakeForecast(0), null);
+  assert.equal(upcomingHead(dry, '은평구'), '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 24시간: 최대 시간당 0mm → 평상');
+  assert.equal(upcomingHead({ ...all, maxAt: null }, '은평구'), '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 3일: 최대 시간당 34.4mm → 사전 연락 권고');
+  // 예보 가정: 지금 가정 안내 문구를 머리로(근거 줄 없음)
+  const a40 = applyForecast({ kind: 'fxassume', mm: 40 }, cells, syntheticForecast(40, COORDS, kstOf(NOW)), null);
+  assert.equal(a40.mode, 'assume');
+  assert.equal(upcomingHead(a40, '은평구'), '다가오는 비 · 은평구 · 가정 값: 서울 전체 시간당 40mm(기상청 예보 구간 30.0~50.0mm에 해당) → 사전 연락 권고');
+  assert.equal(upcomingSub(a40), null);
+  assert.throws(() => upcomingHead({ ...all, mode: 'h48' }, '은평구'), RangeError);
+  for (const t of [inspect, upcomingHead(all, '은평구'), upcomingHead(h24, '은평구'), upcomingHead(dry, '은평구'), upcomingHead(a40, '은평구')]) {
+    screenClean(t);
+    assert.doesNotMatch(t, /때문|일주일/, t);
+  }
+});
+
+test('다가오는 비 sub line: what the maximum is and the KMA text; the tiny-forecast note when the order equals the default', () => {
+  const cells = realCells('11380');
+  const mid = applyForecast({ kind: 'forecast', mode: 'all' }, cells, fieldForecast(() => 40), MID);
+  assert.equal(upcomingSub(mid), '구를 덮는 예보 격자 중 최대 · 원문 30.0~50.0mm');
+  const tiny = applyForecast({ kind: 'forecast', mode: 'all' }, cells, fieldForecast(() => 5), MID);
+  assert.deepEqual(tiny.rankRain, NONE); // 기존 규칙: 10mm 미만이면 순위는 강우 미적용, 권고 = 평상
+  assert.equal(tiny.action.level, 'normal');
+  assert.equal(upcomingSub(tiny), '구를 덮는 예보 격자 중 최대 · 원문 5.0mm · 예보 강우가 적어 기본 순위와 같음');
+  assert.equal(upcomingHead(tiny, '은평구'), '다가오는 비 · 은평구 · 기상청 단기예보 앞으로 3일: 최대 시간당 5mm(12월 7일(월) 15시) → 평상');
+  assert.equal(upcomingSub({ mode: 'h24', maxMm: 33, nearestRaw: null }), '구를 덮는 예보 격자 중 최대 · 원문 –');
+  for (const t of [upcomingSub(mid), upcomingSub(tiny)]) screenClean(t);
+});
+
+// 권고 상자는 띠 안에서 제목 줄 없이 그린다(단계 이름은 머리 줄). 기본은 지금처럼 제목 포함(④ 등 다른 쓰임과 시험의 뜻을 지킨다)
+test('actionBoxHtml in the band: same lines without the title, the level name lives in the band head', () => {
+  for (const mm of [12, 40, 60]) {
+    const a = actionLevel(mm);
+    for (const budget of [0.05, 0.2]) {
+      const plain = actionBoxHtml(a, null, budget, forecastBoxNotes('all'), { title: false });
+      assert.doesNotMatch(plain, /action-title|권고 단계:/, `${mm} ${budget}`);
+      assert.equal(plain, actionBoxHtml(a, null, budget, forecastBoxNotes('all')).replace(/^<p class="action-title">[^<]*<\/p>/, ''), `${mm} ${budget}`);
+    }
+  }
+  assert.match(actionBoxHtml(actionLevel(60), null, 0.05, [], { title: false }), /^<p class="action-line">제안 점검 범위: 차순위까지\(반지하 주택 상위 20%\)<\/p><button type="button" data-apply-budget="20">/);
+  assert.equal(actionBoxHtml(actionLevel(60), null, null, [], { title: false }).split('사전 점검·연락 권고').length - 1, 0);
+});
+
+// 12-13 후속(컨트롤러 판정): 띠를 낮게. 제안 점검 범위 줄과 적용 단추(와 단추 안내)는 그대로 보이고, 단계 기준·강도 안내·설명 줄은 띠 안 접힌 상자
+// (<details>, 기본 접힘, 요약 "예보 기준·강도 안내")로 옮긴다. 줄 글자·순서는 그대로다(상자를 걷어 내면 접지 않은 판과 같다)
+test('actionBoxHtml in the band: the range row stays visible, the criteria, intensity and notes go into a closed 예보 기준·강도 안내 box', () => {
+  assert.equal(UPCOMING_MORE, '예보 기준·강도 안내');
+  const years = [2020, 2022, 2023, 2024];
+  const rate = { bin: '40–50mm', n: 20000, k: 500, rate: 0.025, share2022: 0.9, masked: false, years, rate_max: null, top: { bin: '80mm 이상', rate: 0.18 } };
+  for (const [mm, budget] of [[12, 0.05], [40, 0.05], [40, 0.2], [60, 0.1]]) {
+    const where = `${mm} ${budget}`;
+    const flat = actionBoxHtml(actionLevel(mm), rate, budget, forecastBoxNotes('all'), { title: false });
+    const folded = actionBoxHtml(actionLevel(mm), rate, budget, forecastBoxNotes('all'), { title: false, more: UPCOMING_MORE });
+    const open = '<details class="action-more"><summary>예보 기준·강도 안내</summary>';
+    assert.equal(folded.split('<details').length - 1, 1, where);
+    assert.ok(folded.endsWith('</details>'), where);
+    assert.equal(folded.replace(open, '').replace(/<\/details>$/, ''), flat, where);   // 줄 글자·순서 그대로
+    const [shown, inside] = folded.split(open);
+    assert.match(shown, /^<p class="action-line">/, where);                            // 범위 줄(과 단추)은 접힌 상자 밖
+    assert.doesNotMatch(shown, /단계 기준|강도 안내|앞으로 3일 =|예보 격자 5km/, where);
+    assert.match(inside, /^<p class="note">단계 기준: /, where);
+    for (const t of ['강도 안내(시간당 40–50mm 구간)', '앞으로 3일 = ', '예보 격자 5km']) assert.ok(inside.includes(t), `${where}: ${t}`);
+    if (mm >= 30 && budget < actionLevel(mm).budget) assert.match(shown, /<button type="button" data-apply-budget="\d+">제안 범위 적용<\/button><p class="note">점검 범위는 단추를 눌러야 바뀝니다\.<\/p>$/, where);
+    screenClean(textOf(folded));
+  }
+  assert.doesNotMatch(actionBoxHtml(actionLevel(40), rate, 0.05, [], { title: false, more: UPCOMING_MORE }), /<details[^>]*\sopen/); // 기본 접힘
+});
+
+// 띠 자리(브리프 시험): 입력 줄(대상 구·점검 범위·강우 시나리오, 가상 강우 집중 입력) 다음, 지도 격자(.s3-grid) 바로 앞. 오른쪽 칸에는 고정 안내·사용 시점·
+// 점검 순위 산정 방법만 남는다
+test('index.html: the 다가오는 비 band follows the input rows, comes right before the map grid and holds the action and 4–7-day boxes', () => {
+  const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const s3 = html.slice(html.indexOf('<section id="s3"'), html.indexOf('<section id="s4"'));
+  const at = (m) => s3.indexOf(m);
+  const band = s3.match(/<section id="s3-upcoming" class="upcoming" aria-label="다가오는 비" hidden>([\s\S]*?)<\/section>/);
+  assert.ok(band, 'band markup');
+  assert.ok(at('<div class="s3-controls">') >= 0 && at('<div class="s3-controls">') < at('<div id="s3-storm-input"'));
+  assert.ok(at('<div id="s3-storm-input"') < band.index, 'after the input rows');
+  assert.match(s3.slice(band.index + band[0].length), /^\s*<div class="s3-grid">/, 'right before the map grid');
+  assert.match(band[1], /^\s*<p id="s3-upcoming-head" class="upcoming-head"><\/p>\s*<p id="s3-upcoming-sub" class="upcoming-sub" hidden><\/p>\s*<div class="upcoming-body">\s*<div id="s3-action" class="action-box" hidden><\/div>\s*<div id="s3-midterm" class="midterm-box" hidden><\/div>\s*<\/div>\s*$/);
+  const grid = s3.slice(at('<div class="s3-grid">'), at('<section id="s3-list"'));
+  for (const id of ['s3-action', 's3-midterm', 's3-upcoming']) assert.ok(!grid.includes(`id="${id}"`), id);
+  const panel = grid.slice(grid.indexOf('<div class="panel">'));
+  assert.deepEqual([...panel.matchAll(/ id="([\w-]+)"/g)].map((m) => m[1]), ['s3-fixed', 's3-usage-title', 's3-usage', 's3-how', 's3-how-body']);
+  assert.equal(html.split('id="s3-action"').length - 1, 1);
+});
+
+// 구역 카드 도킹(넓은 화면, #s3.zone-docked)이 감추는 것은 오른쪽 칸(.s3-grid > .panel)뿐이라 띠는 카드가 열려도 보인다. 구역 카드 모듈은 띠를 건드리지 않는다.
+// 띠가 보이는 그리기에서는 넓은 화면 지도 높이를 띠 자리만큼 줄인다(#s3.upcoming-on, 가상 강우 집중 입력과 같은 방식).
+// 12-13 후속(컨트롤러 판정): 띠 때문에 지도를 480px 밑으로 줄이지 않는다(1536×864에서 쪽이 스크롤되어도 된다)
+test('the band stays visible while the zone card is docked; on wide screens the map gives up room for the band', () => {
+  const css = readFileSync(new URL('../../web/css/main.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const docked = [...css.matchAll(/([^{}]*zone-docked[^{}]*)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim()]);
+  assert.deepEqual(docked, [['#s3.zone-docked .s3-grid > .panel', 'visibility: hidden;']]);
+  assert.doesNotMatch(css, /upcoming[^{}]*\{[^}]*(display:\s*none|visibility:\s*hidden)/);
+  assert.match(css, /\.upcoming \{[^}]*border-left: 4px solid var\(--vw-primary\);/);
+  const wide = css.slice(css.indexOf('#s3:has(#s3-storm-input:not([hidden])) .map'));
+  const room = wide.match(/^#s3:has\(#s3-storm-input:not\(\[hidden\]\)\) \.map \{[^}]*\}\s*#s3\.upcoming-on \.map \{ height: calc\(100vh - (\d+)px\); min-height: (\d+)px; \}\s*\}/);
+  assert.ok(room, 'upcoming-on map rule in the wide-screen block');
+  assert.equal(Number(room[2]), 480); // 띠가 있어도 지도 최소 480px
+  const base = css.match(/\n\.map \{ height: calc\(100vh - (\d+)px\); min-height: (\d+)px;/);
+  assert.ok(base && Number(room[1]) - Number(base[1]) <= 20, 'the band costs at most 20px of map height on tall screens'); // 1920×1080: 띠 없는 지도와 거의 같다
+  assert.ok(Number(room[2]) <= Number(base[2]));
+  const panelSrc = readFileSync(new URL('../../web/js/view_panel.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(panelSrc, /s3-upcoming|upcoming|s3-action|s3-midterm/);
+});
+
+// 띠는 기상청 예보·예보 가정을 적용해 그렸을 때만(resolveRain의 action). 예보 밖 시나리오(과거 재현·가상·적용 안 함)·예보 실패(기존 실패 경로:
+// 상태 줄 안내 + 강우 미적용 순위)·받는 중에는 감춘다. 예보 안내 줄은 띠로 옮겨 ③ 지도 위 알림 자리에는 시나리오 알림만 남는다(④는 그대로)
+test('the screen draws the band only from an applied forecast or assumption; other scenarios, failures and loading hide it', async () => {
+  const cells = realCells('11380');
+  for (const rain of [NONE, P2025, STORM_IN]) assert.equal((await resolveRain(rain, cells, fakeSrc().src)).action, null, rain.kind);
+  const failed = await resolveRain({ kind: 'forecast', mode: 'all' }, cells, fakeSrc({ forecast: async () => { throw new ForecastError('예보 서버에 연결되지 않음'); } }).src);
+  assert.deepEqual([failed.action, failed.failed], [null, '예보 서버에 연결되지 않음']);
+  assert.deepEqual([...tierModel(cells, failed.rankRain, REAL_META.levels).tiers], [...tierModel(cells, NONE, REAL_META.levels).tiers]); // 강우 미적용 순위
+  const src = readFileSync(new URL('../../web/js/view_scenario.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const boxes = src.slice(src.indexOf('function renderForecastBoxes('), src.indexOf('function setTag('));
+  assert.match(boxes, /^function renderForecastBoxes\(applied, budget, guName\) \{/);
+  assert.match(boxes, /const shown = Boolean\(applied\?\.action\);/);
+  assert.match(boxes, /band\.hidden = !shown;/);
+  assert.match(boxes, /upcomingHead\(applied, guName\)/);
+  assert.match(boxes, /actionBoxHtml\(applied\.action, rateFor\(applied\.maxMm, rainRate\), budget, applied\.boxNotes, \{ title: false, more: UPCOMING_MORE \}\)/);
+  const draw = src.slice(src.indexOf('function drawCells('), src.indexOf('function renderForecastBoxes('));
+  assert.doesNotMatch(draw, /applied\.notices/);
+  assert.match(draw, /renderForecastBoxes\(applied, state\.budget, guName\);/);
+  assert.ok(draw.indexOf('setUpcomingRoom(Boolean(applied.action));') > 0 && draw.indexOf('setUpcomingRoom(') < draw.indexOf('if (!map.cellsFitted)'), 'room before the first fit');
+  const render = src.slice(src.indexOf('async function render(state)'));
+  assert.match(render.slice(0, render.indexOf('await ctx.loadCells(')), /if \(state\.gu === null\) \{[\s\S]*setUpcomingRoom\(false\);[\s\S]*return;/);
+  assert.match(render.slice(render.indexOf('} catch (e) {'), render.indexOf('if (token !== drawToken) return;')), /setUpcomingRoom\(false\);/);
+  // 띠 단추(제안 범위 적용)는 지금처럼 setState로만 점검 범위를 바꾼다
+  assert.match(src, /\$\('#s3-action'\)\.addEventListener\('click'/);
+  // 기본 상태(해시에 rain 없음)는 앞으로 3일이고 메뉴 맨 앞이다
+  assert.equal(scenarioKey(parseHash('#s3/gu=11380/budget=5/view=risk_gu', REAL_META).rain), 'fcall');
 });
