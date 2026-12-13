@@ -19,9 +19,49 @@ class TestExport(unittest.TestCase):
         self.assertEqual([c['id'] for c in cells['11380']], ['c2'])
         self.assertEqual(set(cells['11380'][0]), {'id', 'dong', 'll', 'idx', 'preset_idx', 'rain', 'n_p4'})
         self.assertIs(type(cells['11380'][0]['n_p4']), int); self.assertEqual(cells['11380'][0]['n_p4'], 5)
-    def test_contract_version(self):
+    def test_contract_version(self):                         # 계약 1.3: meta(자료 묶음 판)와 꼴이 바뀐 cell_info만 1.3, 나머지 파일은 1.2 꼴 그대로
         from floodrisk.course import export
-        self.assertEqual(export.CONTRACT, '1.2')
+        self.assertEqual(export.CONTRACT, '1.3')
+        for rel in ('meta.json', 'cell_info/11380.json'):
+            self.assertEqual(export.contract_for(rel), '1.3', rel)
+        for rel in ('cells/11380.json', 'dong.geojson', 'gu.geojson', 'dong_table.json', 'records.json', 'story.json',
+                    'indicators.json', 'evidence/e1.json', 'e1.json'):
+            self.assertEqual(export.contract_for(rel), '1.2', rel)
+        self.assertTrue(export._encode('cells/11380.json', {'contract': 'x', 'gu_cd': '11380'}).startswith(b'{"contract":"1.2",'))
+        self.assertTrue(export._encode('cell_info/11380.json', {'gu_cd': '11380'}).startswith(b'{"contract":"1.3",'))
+        self.assertTrue(export._encode('meta.json', {}).startswith(b'{"contract":"1.3"'))
+    def test_cell_info_docs_why(self):                       # 계약 1.3 why: 구역마다 6개 정수(구역 조건 키 뒤), 구역 집합이 칸 파일과 다르면 ValueError
+        from floodrisk.course.export import CELL_INFO_KEYS, cell_info_docs
+        cells = {'11380': [{'id': '100_200'}, {'id': '200_200'}]}
+        info = pd.DataFrame({'gu_cd': ['11380', '11380'], 'id': ['100_200', '200_200'], 'road': ['통일로85길', ''], 'bjd': ['갈현동', ''],
+                             'units': [12, 3], 'elev_m': [-3, 15], 'slope_deg': [3.06, 0.0], 'apr_year': [1990, 1985],
+                             'grnd': [3, 2], 'units_mean': [6, 3], 'd1011_m': [120, 0]})
+        w = pd.DataFrame({'gu_cd': ['11380', '11380'], 'cell_id': ['200_200', '100_200'],
+                          **{f'why_{j}': [j - 2, 10 * j] for j in range(6)}})
+        docs = cell_info_docs(info, cells, w)
+        c = docs['11380']['cells']['100_200']
+        self.assertEqual(tuple(c), (*CELL_INFO_KEYS, 'why'))
+        self.assertEqual(c['why'], [0, 10, 20, 30, 40, 50]); self.assertTrue(all(type(v) is int for v in c['why']))
+        self.assertEqual(docs['11380']['cells']['200_200']['why'], [-2, -1, 0, 1, 2, 3])
+        self.assertNotIn('why', cell_info_docs(info, cells)['11380']['cells']['100_200'])   # why 없이 부르면 1.2 꼴
+        for bad in (w.iloc[:1], pd.concat([w, w.iloc[:1].assign(cell_id='300_200')]), pd.concat([w, w.iloc[:1]])):
+            with self.assertRaises(ValueError):           # 구역이 빠짐·칸 파일에 없는 구역·같은 구역 두 번
+                cell_info_docs(info, cells, bad)
+    def test_read_cell_why(self):                            # c17 csv 읽기: 없으면 FileNotFoundError(c11 csv와 같은 방식), 열·정수 검사
+        from floodrisk.course.export import read_cell_why
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'cell_why.csv'
+            with self.assertRaisesRegex(FileNotFoundError, 'c17_cell_why'):
+                read_cell_why(p)
+            good = pd.DataFrame({'gu_cd': ['11380'], 'cell_id': ['100_200'], **{f'why_{j}': [j - 3] for j in range(6)}})
+            good.to_csv(p, index=False)
+            got = read_cell_why(p)
+            self.assertEqual(list(got.columns), list(good.columns)); self.assertEqual(got['gu_cd'][0], '11380')
+            self.assertEqual([int(v) for v in got.iloc[0, 2:]], [-3, -2, -1, 0, 1, 2])
+            for bad in (good.assign(n_p4=5), good.assign(why_2=0.5), good.drop(columns='why_5'), good.assign(why_0=np.nan)):
+                bad.to_csv(p, index=False)
+                with self.assertRaises(ValueError):
+                    read_cell_why(p)
     def test_cell_info_docs(self):                           # 계약 1.2 cell_info/{gu}.json: 칸 파일과 같은 id, 빈 문자열은 null
         from floodrisk.course.export import CELL_INFO_KEYS, cell_info_docs
         cells = {'11380': [{'id': '100_200'}, {'id': '200_200'}], '11410': [{'id': '300_300'}]}

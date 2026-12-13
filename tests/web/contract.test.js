@@ -1,14 +1,15 @@
-// 데이터 계약 v1.2 검증기(validateDataDir) 시험.
+// 데이터 계약 v1.3 검증기(validateDataDir) 시험.
 // 합성 fixture가 통과하는지, fixture를 한 곳씩 고치면 해당 규칙 번호로 걸리는지 본다.
 // 맨 끝의 DATA_DIR 관문은 실자료(web/data/)를 같은 규칙으로 본다(Task 13·14·15·26·29).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { validateDataDir } from './contract.js';
 
 const FIX = path.join(import.meta.dirname, '..', 'fixtures', 'web_data');
+const WEB_DATA = path.join(import.meta.dirname, '..', '..', 'web', 'data');
 
 // fixture를 os.tmpdir() 아래 새 폴더에 복사하고 JSON 파일 하나를 fn으로 고친다.
 // 시험 t가 끝나면(실패해도) 이 함수가 만든 폴더만 지운다(다른 임시 폴더는 건드리지 않는다).
@@ -72,6 +73,50 @@ test('V13 cell_info value ranges', async (tc) => {
   }
   const ok = await mutate(tc, FIX, 'cell_info/11380.json', (t) => { Object.assign(t.cells['900000_1900000'], { road: null, bjd: null, elev_m: -3, d1011_m: 0 }); });
   assert.deepEqual(await validateDataDir(ok), []);
+});
+// 계약 1.3 why(구역 조건 몫 6개 정수): 파일 단위 선택 키(전부 있음 또는 전부 없음), 있으면 contract 1.3 이상.
+// fixture: cell_info/11380은 모든 구역에 why(contract 1.3), 11410은 모두 없음(contract 1.2 그대로)
+test('V13 why is all-or-none per file, six integers without -0, contract ≥ 1.3', async (tc) => {
+  const read = async (dir, gu) => JSON.parse(await readFile(path.join(dir, 'cell_info', `${gu}.json`), 'utf8'));
+  const [a, b] = [await read(FIX, '11380'), await read(FIX, '11410')];
+  assert.ok(Object.values(a.cells).every((v) => Array.isArray(v.why)) && a.contract === '1.3');
+  assert.ok(Object.values(b.cells).every((v) => !Object.hasOwn(v, 'why')) && b.contract === '1.2');
+  const errsOf = async (d) => (await validateDataDir(d)).join('\n');
+  const some = await mutate(tc, FIX, 'cell_info/11380.json', (t) => { delete t.cells['900100_1900000'].why; });
+  assert.match(await errsOf(some), /^V13 cell_info\/11380: why on 3 of 4 cells/m);
+  const one = await mutate(tc, FIX, 'cell_info/11410.json', (t) => { t.contract = '1.3'; t.cells['910000_1890000'].why = [1, 2, 3, 4, 5, 6]; });
+  assert.match(await errsOf(one), /^V13 cell_info\/11410: why on 1 of 4 cells/m);
+  for (const w of [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3.5, 4, 5, 6], [1, 2, '3', 4, 5, 6], null, 'x', {}]) {
+    const d = await mutate(tc, FIX, 'cell_info/11380.json', (t) => { t.cells['900000_1900000'].why = w; });
+    assert.match(await errsOf(d), /^V13 cell_info\/11380: cell 900000_1900000 why/m, JSON.stringify(w));
+  }
+  for (const c of ['1.2', '1.1']) {
+    const old = await mutate(tc, FIX, 'cell_info/11380.json', (t) => { t.contract = c; });
+    assert.match(await errsOf(old), /^V13 cell_info\/11380: why needs contract ≥ 1\.3/m, c);
+  }
+  const negZero = await mutate(tc, FIX, 'cell_info/11380.json', () => {}); // JSON 글자 "-0"은 JSON.stringify로 만들 수 없어 글자로 바꾼다
+  const p = path.join(negZero, 'cell_info', '11380.json');
+  await writeFile(p, (await readFile(p, 'utf8')).replace(/"why":\[-?\d+/, '"why":[-0'), 'utf8');
+  assert.match(await errsOf(negZero), /^V13 cell_info\/11380: cell 900000_1900000 why/m);
+  const later = await mutate(tc, FIX, 'cell_info/11380.json', (t) => { t.contract = '1.12'; }); // 1.3 이상이면 통과(1.12 > 1.3)
+  assert.deepEqual(await validateDataDir(later), []);
+});
+test('V13 requireWhy: every cell_info file must carry why', async () => {
+  const errs = (await validateDataDir(FIX, { requireWhy: true })).join('\n');
+  assert.match(errs, /^V13 cell_info\/11410: why missing/m);
+  assert.doesNotMatch(errs, /cell_info\/11380: why/);
+});
+// 실자료(web/data/, 커밋된 생성물): 계약 1.3이고 25개 구 cell_info 파일 전부의 모든 구역에 why가 있다
+test('real web/data passes contract 1.3 with why in all 25 cell_info files', async () => {
+  assert.deepEqual(await validateDataDir(WEB_DATA, { release: 'final', requireWhy: true }), []);
+  assert.equal(JSON.parse(await readFile(path.join(WEB_DATA, 'meta.json'), 'utf8')).contract, '1.3');
+  const files = (await readdir(path.join(WEB_DATA, 'cell_info'))).filter((f) => f.endsWith('.json'));
+  assert.equal(files.length, 25);
+  for (const f of files) {
+    const d = JSON.parse(await readFile(path.join(WEB_DATA, 'cell_info', f), 'utf8'));
+    assert.equal(d.contract, '1.3', f);
+    assert.ok(Object.values(d.cells).every((v) => Array.isArray(v.why) && v.why.length === 6), f);
+  }
 });
 test('V9 cell_info budgets', async () => {
   assert.match((await validateDataDir(FIX, { budgets: { 'cell_info/*.json': 10 } })).join('\n'), /^V9 cell_info\/11380\.json/m);

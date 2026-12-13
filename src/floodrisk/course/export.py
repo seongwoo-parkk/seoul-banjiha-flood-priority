@@ -1,11 +1,14 @@
-"""웹 데이터 계약 v1.2 파일 작성(web/data/의 작성자, D16), 순위 일치 검사, 기록 가림 범위 검사.
+"""웹 데이터 계약 v1.3 파일 작성(web/data/의 작성자, D16), 순위 일치 검사, 기록 가림 범위 검사.
 
 - web/data/에서 이 모듈이 쓰지 않는 생성물은 둘뿐이다(예보 Task 1·6): web/data/rain_rate.json(scripts/course/c14_rain_rate.py,
   강우 구간별 과거 기록 비율), web/data/kma_grids.json(scripts/course/c15_kma_grids.py, 기상청 예보 격자 중심. c06이 쓴 cells/를 읽는다).
   write_all은 두 파일을 지우거나 고치지 않는다.
 
-- 계약: 모든 JSON 최상위에 "contract": "1.2"(쟁점 3, F10), UTF-8(BOM 없음), ensure_ascii=False, separators=(',', ':').
+- 계약: 모든 JSON 최상위에 "contract"(쟁점 3, F10), UTF-8(BOM 없음), ensure_ascii=False, separators=(',', ':').
   1.2는 칸에 n_p4를 더하고 cell_info/{gu}.json(칸 소재지 라벨·구역 조건, rep('web', 'cell_info.csv'))을 더했다.
+  1.3은 cell_info 구역에 조건별 몫 why(정수 6개, rep('web', 'cell_why.csv') = c17, floodrisk.course.why)를 더했다.
+  파일마다의 contract 값은 contract_for: 자료 묶음 판인 meta.json과 꼴이 1.3에서 바뀐 cell_info/는 CONTRACT(1.3), 나머지 파일은
+  1.2 꼴 그대로라 CONTRACT_BASE(1.2)를 그대로 싣는다(칸 파일 cells/*.json 바이트가 바뀌지 않는다). 화면은 meta의 1.x만 본다.
 - 값 정밀도: idx·preset_idx 유효숫자 4자리(round_sig), 강우 소수 1자리, ll 소수 5자리.
 - 공개 파일에는 절대 p̂·P_ref·예상 건수·필지 식별자를 쓰지 않는다. 칸에는 P4 필지 수 n_p4(정수 ≥ 5)만 싣고 기록 수는 쓰지 않는다(V4).
 - 상류 열 이름은 여기서 계약 키로 바꾼다(판정 R11): rec2025 → records 값, n → n_p4, pre_p2022 → preset_idx.p2022,
@@ -31,7 +34,7 @@ import shapely.geometry
 from pyproj import Transformer
 
 from floodrisk.config import CELL_M, CRS
-from floodrisk.course import data, features, indicators
+from floodrisk.course import data, features, indicators, why
 from floodrisk.course.disclosure import (
     MASK_SECONDARY, MASK_SMALL, _donor, _known_fallback, mask_records, mask_value, recoverable_cells,
 )
@@ -43,7 +46,8 @@ from floodrisk.course.settings import (
     SHAP_NEG_N, SIGN_MIN_RECORDS, STRATA_MIN_POS, VAL22_MIN_POS, proc, rep,
 )
 
-CONTRACT = "1.2"
+CONTRACT = "1.3"                                               # 자료 묶음 판(meta.json, 화면 data.js가 읽는다)과 cell_info 꼴 판
+CONTRACT_BASE = "1.2"                                          # 1.3에서 꼴이 바뀌지 않은 파일의 판(c14 rain_rate·c15 kma_grids도 1.2)
 PRESET_IDS: tuple[str, ...] = tuple(PRESETS)                   # ('p2022', 'p2025')
 PRESET_LABELS: dict[str, str] = {"p2022": "2022.8.8 실황", "p2025": "2025.8.13 실황"}
 I60: int = LEVEL_COLS.index(K60)                               # idx[10] = 60mm
@@ -78,9 +82,15 @@ CELL_INFO_FILE_BUDGET, CELL_INFO_TOTAL_BUDGET = 200 * KB, 2500 * KB
 EVIDENCE_BUDGET, FIGURE_BUDGET, FIRST_SCREEN_BUDGET = 100 * KB, 400 * KB, 700 * KB
 CELL_INFO_KEYS: tuple[str, ...] = ("road", "bjd", "units", "elev_m", "slope_deg", "apr_year", "grnd", "units_mean", "d1011_m")
 CELL_INFO_INTS: tuple[str, ...] = ("units", "elev_m", "apr_year", "grnd", "units_mean", "d1011_m")
+CELL_INFO_WHY = "why"                                          # 계약 1.3 선택 키: 구역 조건 몫 정수 6개(why.WHY_ORDER 순서), CELL_INFO_KEYS 뒤
 FIRST_SCREEN: tuple[str, ...] = ("meta.json", "dong.geojson", "gu.geojson", "dong_table.json", "records.json", "story.json")
 
 _TO_LL = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True)
+
+
+def contract_for(rel: str) -> str:
+    """out(web/data) 기준 상대 경로(또는 파일 이름) 파일의 contract 값: meta.json·cell_info/는 CONTRACT, 나머지는 CONTRACT_BASE."""
+    return CONTRACT if rel == "meta.json" or rel.startswith("cell_info/") else CONTRACT_BASE
 
 
 def budget_for(rel: str) -> int | None:
@@ -177,11 +187,28 @@ def read_cell_info(p: Path) -> pd.DataFrame:
     return pd.read_csv(p, encoding="utf-8", dtype={"gu_cd": str, "id": str, "road": str, "bjd": str}, keep_default_na=False)
 
 
-def cell_info_docs(info: pd.DataFrame, cells: dict[str, list[dict]]) -> dict[str, dict]:
-    """cell_info 표(열 gu_cd, id, *CELL_INFO_KEYS) → {gu_cd: 계약 cell_info 본문 {"gu_cd", "cells": {id: {CELL_INFO_KEYS}}}}.
+def read_cell_why(p: Path) -> pd.DataFrame:
+    """c17이 쓴 rep('web', 'cell_why.csv')(열 why.OUT_COLS = gu_cd, cell_id, why_0…why_5). gu_cd·cell_id는 문자열, why는 정수.
+
+    파일이 없으면 FileNotFoundError(c17을 먼저 실행), 열이 다르거나 why가 정수가 아니면 ValueError.
+    """
+    if not Path(p).exists():
+        raise FileNotFoundError("reports/course/web/cell_why.csv가 없다: scripts/course/c17_cell_why.py를 먼저 실행한다")
+    t = pd.read_csv(p, encoding="utf-8", dtype={"gu_cd": str, "cell_id": str})
+    if list(t.columns) != list(why.OUT_COLS):
+        raise ValueError(f"read_cell_why: 열이 {list(why.OUT_COLS)}가 아니다: {list(t.columns)}")
+    if not all(pd.api.types.is_integer_dtype(t[c]) for c in why.WHY_COLS):
+        raise ValueError("read_cell_why: why 열이 정수가 아니다")
+    return t
+
+
+def cell_info_docs(info: pd.DataFrame, cells: dict[str, list[dict]], why_table: pd.DataFrame | None = None) -> dict[str, dict]:
+    """cell_info 표(열 gu_cd, id, *CELL_INFO_KEYS) → {gu_cd: 계약 cell_info 본문 {"gu_cd", "cells": {id: {CELL_INFO_KEYS[, why]}}}}.
 
     구마다 id 집합이 칸 파일(cell_rows 결과)과 같아야 한다(V13). 다르면 ValueError. road·bjd의 빈 값은 null,
     CELL_INFO_INTS는 정수, slope_deg는 소수 1자리. 칸 순서는 칸 파일과 같다.
+    why_table(read_cell_why 결과)을 넘기면 구역마다 CELL_INFO_KEYS 뒤에 why(파이썬 정수 6개 목록, 계약 1.3)를 싣는다.
+    why_table의 (gu_cd, cell_id) 집합도 칸 파일과 같아야 하고(빠짐·남음·중복이면 ValueError), 넘기지 않으면 1.2 꼴 그대로다.
     """
     if missing := [c for c in ("gu_cd", "id", *CELL_INFO_KEYS) if c not in info.columns]:
         raise ValueError(f"cell_info_docs: 열이 없다 {missing}")
@@ -191,6 +218,13 @@ def cell_info_docs(info: pd.DataFrame, cells: dict[str, list[dict]]) -> dict[str
     have = set(zip(info["gu_cd"].astype(str), info["id"].astype(str)))
     if want != have:
         raise ValueError(f"cell_info_docs: 칸 파일과 칸이 다르다(표에 없음 {len(want - have)}개, 표에만 있음 {len(have - want)}개)")
+    shares: dict[tuple[str, str], list[int]] | None = None
+    if why_table is not None:
+        keys = list(zip(why_table["gu_cd"].astype(str), why_table["cell_id"].astype(str)))
+        if len(set(keys)) != len(keys) or set(keys) != want:
+            raise ValueError(f"cell_info_docs: why 표 구역이 칸 파일과 다르다(표에 없음 {len(want - set(keys))}개, "
+                             f"표에만 있음 {len(set(keys) - want)}개, 중복 {len(keys) - len(set(keys))}개)")
+        shares = {k: [int(v) for v in row] for k, row in zip(keys, why_table[list(why.WHY_COLS)].to_numpy())}
 
     def text(v) -> str | None:
         return None if v is None or (isinstance(v, float) and math.isnan(v)) or str(v) == "" else str(v)
@@ -203,7 +237,8 @@ def cell_info_docs(info: pd.DataFrame, cells: dict[str, list[dict]]) -> dict[str
             r = rows[(g, c["id"])]
             body[c["id"]] = {"road": text(r["road"]), "bjd": text(r["bjd"]),
                              **{k: (int(r[k]) if k in CELL_INFO_INTS else round(float(r[k]), 1))
-                                for k in CELL_INFO_KEYS[2:]}}
+                                for k in CELL_INFO_KEYS[2:]},
+                             **({CELL_INFO_WHY: shares[(g, c["id"])]} if shares is not None else {})}
         out[g] = {"gu_cd": g, "cells": body}
     return out
 
@@ -480,7 +515,7 @@ def records_doc(counts: pd.DataFrame, known_gu: dict[int, set[str]], seoul_publi
             "seoul_masked": isinstance(body["seoul"][k], str), "known_gu": len(known), "public_sum_gu": len(ps),
             "r49_exposed_before": len(first), "r49_extra_masks": extra,
         }
-    return {"contract": CONTRACT, **body}, info
+    return {"contract": contract_for("records.json"), **body}, info
 
 
 # --- 경계 ---
@@ -527,14 +562,14 @@ def _features(gdf, props: list[str], tol_m: float) -> list[dict]:
 def dong_geojson(tol_m: float = TOL_M) -> dict:
     """서울 426개 동 경계. 속성 {adm_cd2, gu_cd, gu, dong}."""
     b = _boundary().sort_values("adm_cd2")
-    return {"contract": CONTRACT, "type": "FeatureCollection",
+    return {"contract": contract_for("dong.geojson"), "type": "FeatureCollection",
             "features": _features(b, ["adm_cd2", "gu_cd", "gu", "dong"], tol_m)}
 
 
 def gu_geojson() -> dict:
     """25개 구 경계(원 동 경계를 구로 dissolve한 뒤 단순화). 속성 {gu_cd, gu}."""
     g = _boundary().dissolve(by=["gu_cd", "gu"], as_index=False).sort_values("gu_cd")
-    return {"contract": CONTRACT, "type": "FeatureCollection", "features": _features(g, ["gu_cd", "gu"], TOL_M)}
+    return {"contract": contract_for("gu.geojson"), "type": "FeatureCollection", "features": _features(g, ["gu_cd", "gu"], TOL_M)}
 
 
 # --- evidence ---
@@ -949,8 +984,11 @@ def _forbidden(node, where: str = "") -> list[str]:
 
 
 def _encode(name: str, obj: dict) -> bytes:
-    """계약 JSON 바이트(contract 키를 맨 앞에, UTF-8 BOM 없음, 압축 구분자). 금지 키가 있으면 ValueError."""
-    doc = {"contract": CONTRACT, **{k: v for k, v in obj.items() if k != "contract"}}
+    """계약 JSON 바이트(contract_for(name) 값의 contract 키를 맨 앞에, UTF-8 BOM 없음, 압축 구분자). 금지 키가 있으면 ValueError.
+
+    name은 out(web/data) 기준 상대 경로(write_all) 또는 파일 이름(write_evidence)이다.
+    """
+    doc = {"contract": contract_for(name), **{k: v for k, v in obj.items() if k != "contract"}}
     if bad := _forbidden(doc):
         raise ValueError(f"{name}: 금지 키 {bad[:5]}")
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -1067,7 +1105,8 @@ def write_all(out: Path, synthetic: bool = False, info: dict | None = None) -> d
     (2025 known 구는 E1 by_gu 동 기록 수 = 공개 동 합 관계, 판정 R54(a)), 금지 키, 계약 크기 예산(budget_problems).
     하나라도 걸리면 아무 파일도 쓰지 않는다. info를 넘기면 가림 요약·순위 검사·칸 수·빠지는 동 수 등 집계를 채운다.
     evidence는 rep()에 산출물이 있는 것(e1, e2, e3, e4, e5, e6)과 e7(칸 강우 반응 표의 공개 칸 집계, e7_doc)을 쓴다.
-    cell_info/{gu}.json은 rep('web', 'cell_info.csv')(c11)에서 만들고, 칸 파일과 칸 집합이 다르면 ValueError다(계약 1.2 V13).
+    cell_info/{gu}.json은 rep('web', 'cell_info.csv')(c11)와 rep('web', 'cell_why.csv')(c17, 계약 1.3 why)에서 만들고,
+    둘 중 하나라도 없으면 FileNotFoundError, 칸 파일과 칸 집합이 다르면 ValueError다(V13).
     그림은 FIGURES에 있는 것만 복사한다.
     30필지 미만 동 집계는 rep('data')에 쓴다(판정 R16).
     """
@@ -1095,11 +1134,13 @@ def write_all(out: Path, synthetic: bool = False, info: dict | None = None) -> d
     ci_path = rep("web", "cell_info.csv")                       # c11이 공개 칸으로 쓴 소재지 라벨·구역 조건(계약 1.2)
     if not ci_path.exists():
         raise FileNotFoundError("reports/course/web/cell_info.csv가 없다: scripts/course/c11_cell_info.py를 먼저 실행한다")
-    cell_info = cell_info_docs(read_cell_info(ci_path), cells)
+    why_table = read_cell_why(rep("web", "cell_why.csv"))       # c17이 공개 칸으로 쓴 구역 조건 몫(계약 1.3), 없으면 FileNotFoundError
+    cell_info = cell_info_docs(read_cell_info(ci_path), cells, why_table)
     ci = [v for d in cell_info.values() for v in d["cells"].values()]
     info["cell_info"] = {"n_cells": len(ci), "n_road": sum(v["road"] is not None for v in ci),
                          "n_bjd_only": sum(v["road"] is None and v["bjd"] is not None for v in ci),
-                         "n_none": sum(v["road"] is None and v["bjd"] is None for v in ci)}
+                         "n_none": sum(v["road"] is None and v["bjd"] is None for v in ci),
+                         "n_why": sum(CELL_INFO_WHY in v for v in ci)}
 
     rank_errs: list[str] = []
     if not synthetic:

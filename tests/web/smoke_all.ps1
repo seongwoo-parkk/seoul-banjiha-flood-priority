@@ -6,12 +6,23 @@
 # the outside_gu notice line), zone panel (none and storm), #s4 dong page, #s11 course tab rows (screen v3 Task 6),
 # #s10 reference entries (screen v3 Task 7, appended last so the earlier line numbers stay), then the forecast lines (forecast task 5:
 # the 24 h forecast on a static server without functions shows the failure line once, the 60 mm assumption shows the inspect action
-# level once, the zone panel under the 40 mm assumption has the rain row).
+# level once, the zone panel under the 40 mm assumption has the rain row), then the ranking-method flow lines (explain task 4:
+# six steps in box 3-7 of #s7 and six in the collapsed #s3 box, each place with its own marker prefix), then the street photo
+# link line (roadview task 5a: the zone card carries one Kakao roadview link at every width, drawn only when a zone is open),
+# then the color basis lines (explain task 3: six condition bar rows in the default view and the two bar | radar switch buttons),
+# then the glossary lines (explain task 6b: one term dialog in the page, and the term-button marker on the #s5 and #s11 section
+# elements once drawn; each pattern names its own section because #s11 and the collapsed #s3 flow box are marked at start-up),
+# then the roadview mini window lines (roadview task 5b: on a static server without functions the window opens at once as loading
+# and falls back to error after the 400 ms delay, so the state marker is loading or error once; the Kakao roadview link address is
+# counted twice = the zone card link (every width, task 5a) + the window fallback link), then the topic button line (glossary
+# redesign task 3: on the default screen 4 fixed buttons next to the section titles in index.html + 4 in the course tab header
+# card + 3 in the R3 R4 R5 group heads = 11, since #s11 is drawn at start-up).
 # Expected counts that depend on the data come from tests/web/count.mjs (inscope, dongs, topcell, dongtop, dongitems) and
 # view_evidence.S5_TABLE_COUNT; the course rows come from view_course.COURSE_ROWS.length; the reference entries from the
 # entries of refs.REF_GROUPS; the rest are fixed by the page
 # (goal paragraph 1, source links 6, evidence tables 1/4/4 (forecast task 6 added the #s9 rain-rate table), limits 15,
-# implications 3, panel rows 7, plus the rain row in a scenario 8, outside-gu notice 1).
+# implications 3, panel rows 8 (explain task 3 added the color basis row), plus the rain row in a scenario 9, outside-gu notice 1,
+# flow steps 6 per place, color basis bar rows 6 and switch buttons 2).
 # OSM tiles stay blocked (smoke.ps1 default). Run from any folder; the repository root is two levels above this script.
 # Exit code 0 when every line is OK, 1 when any line fails (or an expected count cannot be computed).
 param(
@@ -71,15 +82,26 @@ try {
             @('past storm p2025: in-scope zones', "#s3/gu=$gu/rain=p2025/budget=10/view=risk_gu", $inScope, (Get-Count inscope $gu p2025 10)),
             @('virtual storm: in-scope zones', "#s3/gu=$gu/rain=$storm/budget=10/view=risk_gu", $inScope, (Get-Count inscope $gu $storm 10)),
             @('virtual storm centred outside the gu (deep link): notice', "#s3/gu=11680/rain=$storm/budget=10/view=risk_gu", $outsideGu, 1),
-            @('zone panel rows', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-panel-row', 7),
-            @('zone panel rows, virtual storm', "#s3/gu=$gu/rain=$storm/budget=10/cell=$top/view=risk_gu", 'data-panel-row', 8),
+            @('zone panel rows', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-panel-row', 8),
+            @('zone panel rows, virtual storm', "#s3/gu=$gu/rain=$storm/budget=10/cell=$top/view=risk_gu", 'data-panel-row', 9),
             @('#s4 dong page zone items', "#s4/gu=$gu/rain=none/budget=10/dong=$dongTop/view=risk_gu", 'data-zone-item',
                 (Get-Count dongitems $gu none 10 $dongTop)),
             @('#s11 course rows', '#s11', 'data-course-row', $course),
             @('#s10 references', '#s10', 'data-ref', $refs),
             @('forecast 24 h on a static server (no functions): failure line', "#s3/gu=$gu/rain=fc24/budget=10/view=risk_gu", $fcFail, 1),
             @('assumed forecast 60 mm: inspect action level', "#s3/gu=$gu/rain=fx60/budget=10/view=risk_gu", $inspectLabel, 1),
-            @('zone panel rows, assumed forecast 40 mm', "#s3/gu=$gu/rain=fx40/budget=10/cell=$top/view=risk_gu", 'data-panel-row', 8)
+            @('zone panel rows, assumed forecast 40 mm', "#s3/gu=$gu/rain=fx40/budget=10/cell=$top/view=risk_gu", 'data-panel-row', 9),
+            @('#s7 ranking-method flow steps (box 3-7)', '#s7', 'data-flow-step="s7-', 6),
+            @('#s3 ranking-method flow steps (collapsed box)', "#s3/gu=$gu/rain=none/budget=5/view=risk_gu", 'data-flow-step="s3-', 6),
+            @('zone card street photo link (Kakao roadview, new window)', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-street-link="kakao"', 1),
+            @('zone card color basis: six condition bar rows (default view)', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-why-row', 6),
+            @('zone card color basis: bar | radar switch buttons', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-why-view', 2),
+            @('glossary: one term dialog on the page', '', '<dialog id="term-dialog"', 1),
+            @('glossary: term buttons attached in #s5', '#s5', '<section id="s5"[^>]*data-terms="1"', 1),
+            @('glossary: term buttons attached in #s11', '#s11', '<section id="s11"[^>]*data-terms="1"', 1),
+            @('roadview window on a static server (no functions): loading or error', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'data-rv-state="(loading|error)"', 1),
+            @('roadview fallback: Kakao roadview link in the card and in the window', "#s3/gu=$gu/rain=none/budget=5/cell=$top/view=risk_gu", 'map\.kakao\.com/link/roadview/', 2),
+            @('topic buttons on the page', '', 'class="topic-btn"', 11)
         )
     } catch {
         Write-Host "FAIL expected counts: $($_.Exception.Message)"

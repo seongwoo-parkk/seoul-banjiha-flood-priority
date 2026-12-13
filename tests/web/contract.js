@@ -1,6 +1,7 @@
-// 데이터 계약 v1.2 검증기. Part A가 쓴 web/data/와 합성 fixture를 같은 규칙(V1–V13)으로 본다.
+// 데이터 계약 v1.3 검증기. Part A가 쓴 web/data/와 합성 fixture를 같은 규칙(V1–V13)으로 본다.
 // 계약 원문: 계획 "데이터 계약 v1.0" 절 + 쟁점 3(계약 1.1, evidence/e4.json 추가)
-// + F10(계약 1.2, 칸 n_p4와 cell_info/<gu>.json 추가).
+// + F10(계약 1.2, 칸 n_p4와 cell_info/<gu>.json 추가) + 구역 조건 몫(계약 1.3, cell_info 구역의 선택 키 why).
+// 파일마다 contract는 "1.x"면 된다(꼴이 1.3에서 바뀌지 않은 파일은 1.2를 그대로 싣는다, export.contract_for).
 // 오류 문자열은 규칙 번호로 시작한다. 빈 배열이면 통과다.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +18,11 @@ const CELL_KEYS = ['id', 'dong', 'll', 'idx', 'preset_idx', 'rain', 'n_p4'];
 const CELL_ID = /^\d+00_\d+00$/;
 // V13: cell_info/<gu>.json 칸 값 키(소재지 라벨·구역 조건). export.py CELL_INFO_KEYS와 같다.
 const CELL_INFO_KEYS = ['road', 'bjd', 'units', 'elev_m', 'slope_deg', 'apr_year', 'grnd', 'units_mean', 'd1011_m'];
+// V13 계약 1.3 선택 키: 구역 조건 몫 why = 6개 정수(구 평균 조건 대비 ln 값 × 100, 순서 why.WHY_ORDER). 파일 단위로 모든 구역에
+// 있거나 모든 구역에 없다. why가 있는 파일은 contract 1.3 이상이다. -0은 쓰지 않는다
+const CELL_INFO_WHY = 'why';
+const WHY_LEN = 6;
+const contractMinor = (c) => (typeof c === 'string' && /^1\.\d+$/.test(c) ? Number(c.slice(2)) : NaN);
 // V13 소재지 라벨 꼴: src/floodrisk/course/address.py의 _ROAD·_BJD를 fullmatch로 쓰는 것과 같다(한글·숫자 낱말 하나)
 const ROAD_LABEL = /^[가-힣0-9]+(로|길)$/;
 const BJD_LABEL = /^[가-힣0-9]+(동|가)$/;
@@ -116,13 +122,15 @@ function checkSeries(label, who, o, errs) {
 
 /**
  * @param {string} dir 계약 폴더(web/data/ 또는 fixture)
- * @param {{release?: 'trial'|'final', budgets?: Record<string, number>}} [opts]
+ * @param {{release?: 'trial'|'final', budgets?: Record<string, number>, requireWhy?: boolean}} [opts]
+ *   requireWhy: 모든 cell_info 파일에 why가 있어야 한다(실자료 시험)
  * @returns {Promise<string[]>} 규칙 위반 목록(빈 배열 = 통과)
  */
 export async function validateDataDir(dir, opts = {}) {
   const root = path.resolve(dir);
   const webRoot = path.dirname(root); // figures[].src는 web/(계약 폴더의 부모) 기준 상대 경로다
   const release = opts.release || undefined;
+  const requireWhy = opts.requireWhy === true;
   const budgets = { ...BUDGETS, ...(opts.budgets ?? {}) };
   const errs = [];
 
@@ -343,9 +351,10 @@ export async function validateDataDir(dir, opts = {}) {
     if (missing.length) errs.push(`V12 story: facts missing ${missing.join(', ')}`);
   }
 
-  // V13: cells/<gu>.json마다 cell_info/<gu>.json. 칸 id 집합이 같고, 값 키는 정확히 CELL_INFO_KEYS다.
+  // V13: cells/<gu>.json마다 cell_info/<gu>.json. 칸 id 집합이 같고, 값 키는 정확히 CELL_INFO_KEYS(+ 선택 키 why)다.
   // road: null 또는 ROAD_LABEL 전체 일치이고 번지 숫자 토큰 없음, bjd: null 또는 BJD_LABEL 전체 일치, units·grnd·units_mean: 0 이상 정수,
-  // elev_m: 정수, slope_deg: 0 이상, apr_year: 1900–2026 정수, d1011_m: 0 이상 10의 배수
+  // elev_m: 정수, slope_deg: 0 이상, apr_year: 1900–2026 정수, d1011_m: 0 이상 10의 배수,
+  // why(계약 1.3): 파일 안 모든 구역에 있거나 모두 없음, 길이 6 정수 배열(-0 없음), 있으면 파일 contract 1.3 이상
   for (const gu of cellIds.keys()) {
     if (!present.has(`cell_info/${gu}.json`)) errs.push(`V13 cells/${gu}: missing cell_info/${gu}.json`);
   }
@@ -362,6 +371,12 @@ export async function validateDataDir(dir, opts = {}) {
     const ids = Object.keys(doc.cells);
     if (!cellIds.has(gu)) errs.push(`V13 ${label}: no cells/${gu}.json`);
     else if (!sameSet(ids, cellIds.get(gu))) errs.push(`V13 ${label}: ids differ from cells/${gu}.json`);
+    const nWhy = Object.values(doc.cells).filter((v) => isObj(v) && Object.hasOwn(v, CELL_INFO_WHY)).length;
+    if (nWhy > 0 && nWhy < ids.length) errs.push(`V13 ${label}: why on ${nWhy} of ${ids.length} cells (all or none per file)`);
+    if (nWhy > 0 && !(contractMinor(doc.contract) >= 3)) {
+      errs.push(`V13 ${label}: why needs contract ≥ 1.3, got ${JSON.stringify(doc.contract)}`);
+    }
+    if (requireWhy && nWhy === 0 && ids.length > 0) errs.push(`V13 ${label}: why missing (required)`);
     for (const [id, v] of Object.entries(doc.cells)) {
       const who = `cell ${id}`;
       if (!isObj(v)) {
@@ -369,7 +384,9 @@ export async function validateDataDir(dir, opts = {}) {
         continue;
       }
       const keys = Object.keys(v);
-      if (!sameSet(keys, CELL_INFO_KEYS)) errs.push(`V13 ${label}: ${who} keys {${keys.join(',')}} ≠ {${CELL_INFO_KEYS.join(',')}}`);
+      if (!sameSet(keys.filter((k) => k !== CELL_INFO_WHY), CELL_INFO_KEYS)) {
+        errs.push(`V13 ${label}: ${who} keys {${keys.join(',')}} ≠ {${CELL_INFO_KEYS.join(',')}} (+ optional ${CELL_INFO_WHY})`);
+      }
       const bad = (k) => errs.push(`V13 ${label}: ${who} ${k} ${JSON.stringify(v[k])} is out of contract`);
       if (v.road !== null && !(typeof v.road === 'string' && ROAD_LABEL.test(v.road) && !hasNumberToken(v.road))) bad('road');
       if (v.bjd !== null && !(typeof v.bjd === 'string' && BJD_LABEL.test(v.bjd))) bad('bjd');
@@ -378,6 +395,8 @@ export async function validateDataDir(dir, opts = {}) {
       if (!(typeof v.slope_deg === 'number' && Number.isFinite(v.slope_deg) && v.slope_deg >= 0)) bad('slope_deg');
       if (!(Number.isInteger(v.apr_year) && v.apr_year >= APR_YEAR[0] && v.apr_year <= APR_YEAR[1])) bad('apr_year');
       if (!(isCount(v.d1011_m) && v.d1011_m % 10 === 0)) bad('d1011_m');
+      if (Object.hasOwn(v, CELL_INFO_WHY) && !(Array.isArray(v.why) && v.why.length === WHY_LEN &&
+          v.why.every((x) => Number.isInteger(x) && !Object.is(x, -0)))) bad(CELL_INFO_WHY);
     }
   }
 

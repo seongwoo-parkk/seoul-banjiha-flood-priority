@@ -62,11 +62,13 @@
   - `.dev.vars`는 git이 무시하고(`.gitignore`) 공개 반출에서도 빠집니다(`scripts/course/c10_export_public.py` 거부 목록). 키 값을 저장소·이슈·화면 코드에 적지 않습니다.
   - `.wrangler/`·`.dev.vars`는 커밋하지 않습니다(키가 평문으로 남음). wrangler는 기상청 요청 주소(키 포함)를 로컬 기록 폴더(기본 `.wrangler/state/`)에 남기므로, 로컬 기록은 `--persist-to <저장소 밖 폴더>`로 저장소 밖에 둡니다(예: `wrangler pages dev web --port 8788 --persist-to <저장소 밖 폴더>`).
   - 키가 없으면 `/api/forecast`·`/api/midterm`은 503 `{"error":"예보 키가 설정되지 않음"}`을 돌려주고, 화면은 강우 미적용 순위로 그립니다.
-- 배포 환경변수: Cloudflare 대시보드 → Workers & Pages → seoul-banjiha-flood-priority → Settings → Variables and Secrets에서 `KMA_SERVICE_KEY`를 Secret 종류(Production)로 추가합니다. 중기예보 키가 다르면 `KMA_MID_SERVICE_KEY`도 추가합니다(없으면 `KMA_SERVICE_KEY`를 씀). 다음 배포부터 적용됩니다.
+  - 카카오 지도 키(로드뷰) 받는 절차: 카카오 개발자 사이트(https://developers.kakao.com)에서 앱 만들기 → 그 앱의 JavaScript 키 확인 → JavaScript SDK 도메인에 `http://localhost:8788`과 운영 주소 등록(키 하나에 최대 10개, 등록한 도메인에서만 동작) → [카카오맵] > [사용 설정] ON → 로컬은 `.dev.vars`에 `KAKAO_JS_KEY=<키>` 줄 추가, 배포는 Cloudflare 환경 변수 `KAKAO_JS_KEY`(아래 배포 환경변수와 같은 곳) → 재배포. 무료 사용량은 계정에서 처음 활성화한 앱 하나에만 적용됩니다. 키가 없거나 형식이 맞지 않으면 `/api/kakao-key`는 503 `{"error":"로드뷰 키가 설정되지 않음"}`을 돌려줍니다.
+  - 로드뷰 확인은 `localhost`로 열기: 저장소 뿌리에서 `wrangler pages dev web --port 8788 --local-protocol https --persist-to <저장소 밖 폴더>`를 실행하고 `https://localhost:8788/`을 엽니다(로컬 자체 서명 인증서 경고는 이 확인에서만 넘김). 카카오 지도 SDK는 화면 주소의 스킴(http·https)을 따라 파일을 받고 보안 헤더(`web/_headers`의 CSP)는 카카오 출처를 `https://`로만 허용하므로, `http://`로 열면 SDK 파일이 막혀 로드뷰 창은 새 창 링크(되돌림)만 보입니다. 호스트 이름은 카카오에 등록한 도메인(`http://localhost:8788`)과 같은 `localhost`여야 합니다(`127.0.0.1`은 도메인 불일치).
+- 배포 환경변수: Cloudflare 대시보드 → Workers & Pages → seoul-banjiha-flood-priority → Settings → Variables and Secrets에서 `KMA_SERVICE_KEY`를 Secret 종류(Production)로 추가합니다. 중기예보 키가 다르면 `KMA_MID_SERVICE_KEY`도 추가합니다(없으면 `KMA_SERVICE_KEY`를 씀). 로드뷰를 쓰면 카카오 지도 키 `KAKAO_JS_KEY`도 같은 곳에 추가합니다. 다음 배포부터 적용됩니다.
 <!-- END:run -->
 
 <!-- BEGIN:run_steps -->
-`scripts/course/run_all.ps1` 실행 순서(12단계)
+`scripts/course/run_all.ps1` 실행 순서(13단계)
 
 1. `py scripts\course\c01_unit_static.py`
 2. `py scripts\course\c02_e2_models.py`
@@ -77,9 +79,10 @@
 7. `py scripts\course\c08_e3_interpret.py`
 8. `py scripts\course\c09_e6_spatial.py`
 9. `py scripts\course\c11_cell_info.py`
-10. `py scripts\course\c14_rain_rate.py`
-11. `py scripts\course\c06_export_web.py --out web\data`
-12. `py scripts\course\c15_kma_grids.py`
+10. `py scripts\course\c17_cell_why.py`
+11. `py scripts\course\c14_rain_rate.py`
+12. `py scripts\course\c06_export_web.py --out web\data`
+13. `py scripts\course\c15_kma_grids.py`
 <!-- END:run_steps -->
 
 ## 지표 정의
@@ -282,13 +285,15 @@ H2024(2020–24 기록 이력)는 2022 기록을 포함하므로 2022 검증 표
 ## 서비스 구조
 
 <!-- BEGIN:service -->
-- 화면은 정적 파일(`web/`의 HTML·JS·JSON·그림)이고, 서버 코드는 기상청 예보를 중계하는 서버 함수 두 개(`functions/`, Cloudflare Pages Functions = Workers 런타임)뿐입니다. Pages가 `web/`을 화면으로, 저장소 뿌리의 `functions/`를 서버 함수로 함께 배포합니다.
+- 화면은 정적 파일(`web/`의 HTML·JS·JSON·그림)이고, 서버 코드는 기상청 예보를 중계하는 서버 함수 두 개와 카카오 지도 JavaScript 키를 내려주는 서버 함수 하나(`functions/`, Cloudflare Pages Functions = Workers 런타임)뿐입니다. Pages가 `web/`을 화면으로, 저장소 뿌리의 `functions/`를 서버 함수로 함께 배포합니다.
 - 서버 함수를 둔 이유: 기상청 예보 인증키를 브라우저에 두지 않기 위해서입니다(브라우저 → 이 사이트의 서버 함수 → 기상청). 서버는 필요한 값만 돌려주고, 순위 계산은 그대로 브라우저가 합니다.
-- 서버 함수 두 경로
+- 서버 함수 세 경로
   - `GET /api/forecast?parts=16&part=0`–`15`(`functions/api/forecast.js`): 기상청 단기예보(getVilageFcst)를 서울 서비스 구역을 덮는 5km 격자 32개에 대해 받아(묶음 16개 × 격자 2개, 묶음 하나가 요청 하나), 격자별 최대 1시간 강수량 두 개(앞으로 24시간, 1시간 단위 예보가 있는 기간 전체)와 그 예보 원문·시각만 돌려줍니다. 발표 02·05·08·11·14·17·20·23시, 발표 10분 뒤부터 씁니다. 같은 발표의 기상청 자료는 다음 발표 + 10분까지 Cloudflare 캐시에 두고, 두 최대값은 요청마다 지금 시각부터 다시 계산합니다. 기상청 하루 호출 한도를 지키려고 캐시 키는 배포 주소와 무관한 고정 주소로 두고, 동시에 들어온 같은 요청은 한 번만 받고, 실패는 묶음·발표별로 1분 동안 다시 부르지 않습니다. 새 발표를 받지 못하면(실패·시간 초과) 6시간 안의 이전 발표 자료를 그 발표 시각과 함께 돌려줍니다(화면 표지에 그 발표 시각이 보임).
   - `GET /api/midterm`(`functions/api/midterm.js`): 기상청 중기육상예보(getMidLandFcst, 서울·인천·경기 `11B00000`, 가장 최근 18시 발표)에서 오늘 기준 4–7일 뒤 오전·오후 강수확률·날씨만 돌려줍니다(강수량 예보 없음).
-  - 공통 처리(`functions/_lib/kma.js`): 강수량 원문 변환(강수없음 → 0, 1mm 미만 → 0.5, N.Nmm → N, 30.0~50.0mm → 40, 50.0mm 이상 → 60, 모르는 원문은 빼고 개수만 셈), 발표 시각 선택(아직 자료가 없으면 앞 발표로 한 번), 시간 제한 8초. 오류는 고정 문장과 짧은 코드만 돌려주고(키 없음 503, 기상청 오류·시간 초과 502), 응답·오류·로그에 키와 요청 주소를 넣지 않습니다. 응답은 같은 출처에서만 씁니다(CORS 헤더 없음). 격자 목록 `functions/_lib/grids.js`와 격자 중심 `web/data/kma_grids.json`은 `scripts/course/c15_kma_grids.py`가 만듭니다.
-  - 키: Cloudflare Pages 환경변수 `KMA_SERVICE_KEY`(Secret, 공공데이터포털 일반 인증키), 중기예보 키가 다르면 `KMA_MID_SERVICE_KEY`(없으면 `KMA_SERVICE_KEY`를 씀). 키는 저장소·화면 코드·응답에 없습니다. 로컬 시험과 배포 설정은 [실행 방법](#실행-방법).
+  - `GET /api/kakao-key`(`functions/api/kakao-key.js`, 처리 `functions/_lib/kakao.js`): 서버 환경 변수 `KAKAO_JS_KEY`(카카오 지도 JavaScript 키)를 같은 출처 화면에 돌려줍니다(브라우저 캐시 1시간, CORS 헤더 없음). 키가 없거나 형식(영숫자 16자 이상)이 맞지 않으면 503 `{"error":"로드뷰 키가 설정되지 않음"}`(캐시 안 함)을 돌려주고, 오류 본문·로그에 키 값을 넣지 않습니다. 구역 카드의 카카오 로드뷰·구글 스트리트뷰 링크(새 창, 구역 가운데 좌표)는 키 없이 동작합니다.
+  - 공통 처리(`functions/_lib/kma.js`): 강수량 원문 변환(강수없음 → 0, 1mm 미만 → 0.5, N.Nmm → N, 30.0~50.0mm → 40, 50.0mm 이상 → 60, 모르는 원문은 빼고 개수만 셈), 발표 시각 선택(아직 자료가 없으면 앞 발표로 한 번), 시간 제한 8초. 오류는 고정 문장과 짧은 코드만 돌려주고(키 없음 503, 기상청 오류·시간 초과 502), 응답·오류·로그에 기상청 예보 인증키와 요청 주소를 넣지 않습니다. 응답은 같은 출처에서만 씁니다(CORS 헤더 없음). 격자 목록 `functions/_lib/grids.js`와 격자 중심 `web/data/kma_grids.json`은 `scripts/course/c15_kma_grids.py`가 만듭니다.
+  - 예보 키: Cloudflare Pages 환경변수 `KMA_SERVICE_KEY`(Secret, 공공데이터포털 일반 인증키), 중기예보 키가 다르면 `KMA_MID_SERVICE_KEY`(없으면 `KMA_SERVICE_KEY`를 씀). 기상청 예보 인증키는 저장소·화면 코드·응답에 없습니다. 로컬 시험과 배포 설정은 [실행 방법](#실행-방법).
+  - 카카오 지도 JavaScript 키(`KAKAO_JS_KEY`)는 성격이 다름: 브라우저에서 쓰도록 만든 키라 화면이 카카오 서버를 부를 때 주소에 들어가 브라우저 통신에 보임 · 카카오에 등록한 도메인에서만 동작 · 저장소와 화면 코드에는 적지 않고 서버 환경 변수에서 내려줌(`/api/kakao-key`)
 - 순위 계산: 브라우저가 미리 만든 표(강우 10–120mm, 5mm 간격 23단계)를 보간해 구 안 순위를 매깁니다. 과거 호우 재현(2022.8.8, 2025.8.13)은 필지별 강우로 미리 계산한 값을 씁니다. 기상청 예보 시나리오는 묶음 16개를 받아 합친 뒤(하나라도 실패하면 예보 전체를 쓰지 않음) 100m 구역마다 격자 중심 32개에서 거리 제곱 역가중(p = 2)으로 강수량을 보간하고 같은 표로 순위를 다시 매깁니다.
 - 권고 단계(기상청 예보·예보 가정): 구를 덮는 예보 격자(구 안 100m 구역마다 가장 가까운 격자)의 최대 1시간 강수량(원 예보값) 30mm 이상 = 사전 연락 권고(점검 범위 상위 10% 제안), 50mm 이상 = 사전 점검·연락 권고(상위 20% 제안). 경계 30·50mm는 기상청 단기예보 강수량 구간 경계(30.0~50.0mm, 50.0mm 이상)와 같아, 구를 덮는 격자에 "30.0~50.0mm"가 예보되면 사전 연락 권고, "50.0mm 이상"이면 사전 점검·연락 권고입니다. 화면 알림의 최대값과 강도 안내 구간도 같은 값이고, 구역마다 보간한 강수량은 구 안 순위에만 씁니다. 제안 범위는 화면 단추로만 적용하고, 10·20%는 근거 없이 정한 설정값입니다([한계](#한계) 아래 목록).
 - 공개 데이터 파일: `web/data/`는 `scripts/course/c06_export_web.py`(`src/floodrisk/course/export.py`)가 씁니다. 따로 만드는 생성물은 둘입니다: `web/data/rain_rate.json`(`scripts/course/c14_rain_rate.py`, 강우 구간별 과거 기록 비율), `web/data/kma_grids.json`(`scripts/course/c15_kma_grids.py`, 기상청 예보 격자 중심).
@@ -306,7 +311,7 @@ H2024(2020–24 기록 이력)는 2022 기록을 포함하므로 2022 검증 표
 공개하지 않는 것과 이유
 - 필지 단위 결과, 필지 좌표, PNU(필지 고유번호)·지번 숫자, 내부 식별자: 개별 주택을 특정할 수 있음
 - 모형의 절대 확률, 기준값, 예상 건수: 사건마다 기록 수준이 달라 절대 확률을 보정하지 않았음. 상대 값과 순위만 공개
-- 필지별 SHAP 값과 기준값: 필지 단위 값. 특성 묶음별 평균 |SHAP|와 주효과 그림만 공개
+- 필지별 SHAP 값과 기준값: 필지 단위 값. 특성 묶음별 평균 |SHAP|와 주효과 그림, 100m 칸별 조건 몫(구 평균 조건 대비 상대값)만 공개
 - 100m 칸·필지 단위 관측 기록 수: 피해 주택을 좁힐 수 있음
 - 모형 파일: 입력 해시·판·씨앗·설정을 적은 `reports/course/e2/model_meta.json`만 공개
 - 원자료(`data/`): 각 기관에서 받음(데이터 출처 표)
@@ -314,7 +319,7 @@ H2024(2020–24 기록 이력)는 2022 기록을 포함하므로 2022 검증 표
 
 가림 규칙
 - 행정동: 반지하 주거 필지(P4) 30필지 이상 동만 공개
-- 100m 칸: (구, 칸) 단위 P4 5곳 이상 칸만, 모형의 상대 값·칸별 반지하 주택 수(n_p4)·구역 조건(세대수 합·칸 평균)·도로명·법정동 이름만 공개(번지 숫자 없음)
+- 100m 칸: (구, 칸) 단위 P4 5곳 이상 칸만, 모형의 상대 값·칸별 반지하 주택 수(n_p4)·구역 조건(세대수 합·칸 평균)·칸별 조건 몫 6개(구 평균 조건 대비 ln 값 × 100 정수)·도로명·법정동 이름만 공개(번지 숫자 없음)
 - 관측 기록 수: 동·구·서울 합계 단위만 공개. 1–4건은 가리고, 합계끼리 빼서 되살아나는 값은 한 번 더 가림
 - 2025년 기록 수의 가림은 작은 수를 화면에서 드러내지 않기 위한 표기 규칙이며 비밀 유지 장치가 아니다. 2025년 침수흔적도 도형 자체가 서울 열린데이터광장 공개 자료(OA-15636)이기 때문이다. 공개한 2025년 검증 결과(구별 E1 표·구별 포착 곡선)와 동·칸별 반지하 주택 수(n_p4), 공개 순위를 함께 쓰면 가려진 2025년 동 단위 기록 수와 칸 묶음의 작은 기록 수를 다시 계산할 수 있다. 이를 알고 공개했다. 2022년 구별 포착 표는 가구 신청 기록이 섞여 있어 공개하지 않는다
 - 구별 E1 표·구별 z: 2025 기록 20건 이상 구만. 나머지 구는 합계·평균에만 들어감

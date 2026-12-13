@@ -4,8 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TIERS, OTHER, rankCells, assignTiers, inScope, tierLabel, tierCountsByDong, percentileInGu,
+  TIERS, OTHER, rankCells, assignTiers, inScope, tierLabel, tierCountsByDong, percentileInGu, rankChainText,
 } from '../../web/js/tiers.js';
+import { isFormalLine } from '../../web/js/view_evidence.js';
 
 const C = (id, dong, n_p4, v) => ({ id, dong, n_p4, v });
 
@@ -30,7 +31,9 @@ test('assignTiers: cumulative n_p4 before the cell decides the tier', () => {
   const cells = Array.from({ length: 20 }, (_, i) => C(`${(i + 1) * 100}_100`, 'd', 5, 100 - i));
   const t = assignTiers(rankCells(cells, (c) => c.v));
   assert.deepEqual(cells.slice(0, 5).map((c) => t.get(c.id).tier), ['t1', 't2', 't3', 't3', 't0']);
-  assert.deepEqual(t.get('300_100'), { tier: 't3', rank: 3, total: 20 });
+  // cumPct = 그 구역 앞 누적 반지하 주택 비율(0–100): 앞선 2개 구역 10곳 ÷ 100곳
+  assert.deepEqual(t.get('300_100'), { tier: 't3', rank: 3, total: 20, cumPct: 10 });
+  assert.deepEqual(cells.slice(0, 5).map((c) => t.get(c.id).cumPct), [0, 5, 10, 15, 20]);
   assert.equal(t.size, 20);
 });
 
@@ -44,6 +47,53 @@ test('assignTiers: boundaries are exact with integer counts (3 of 60 is exactly 
   const cells = [C('a', 'd', 3, 9), C('b', 'd', 3, 8), C('c', 'd', 6, 7), C('d', 'd', 48, 6)];
   const t = assignTiers(rankCells(cells, (c) => c.v));
   assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => t.get(id).tier), ['t1', 't2', 't3', 't0']);
+});
+
+// 계산 사슬(설명 Task 2): "구 내 순위" 값 = "{순위} / {구역 수} · 앞선 구역 반지하 주택 누적 {cumPct}% → {구간} = {단계}".
+// 경계는 판정과 같은 정수 비교(3/60 = 5.0%는 우선), 표시 %는 소수 1자리 버림(반올림하면 4.96%가 "5.0% → 5% 미만"으로 어긋난다)
+test('rankChainText: boundary 3 of 60 = 5.0% reads 우선, each tier range wording', () => {
+  const cells = [C('a', 'd', 3, 9), C('b', 'd', 3, 8), C('c', 'd', 6, 7), C('d', 'd', 48, 6)];
+  const t = assignTiers(rankCells(cells, (c) => c.v));
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => t.get(id).cumPct), [0, 5, 10, 20]);
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => rankChainText(t.get(id))), [
+    '1 / 4 · 앞선 구역 반지하 주택 누적 0.0% → 5% 미만 = 최우선',
+    '2 / 4 · 앞선 구역 반지하 주택 누적 5.0% → 5% 이상 10% 미만 = 우선',
+    '3 / 4 · 앞선 구역 반지하 주택 누적 10.0% → 10% 이상 20% 미만 = 차순위',
+    '4 / 4 · 앞선 구역 반지하 주택 누적 20.0% → 20% 이상 = 그 외',
+  ]);
+  assert.equal(rankChainText({ rank: 3, total: 412, cumPct: 2.1, tier: 't1' }), '3 / 412 · 앞선 구역 반지하 주택 누적 2.1% → 5% 미만 = 최우선');
+});
+
+test('rankChainText: the shown percent is truncated to 1 decimal, never rounded (4.96% → 4.9%)', () => {
+  // 앞선 124곳 ÷ 2,500곳 = 4.96% → 최우선. 반올림이면 "5.0% → 5% 미만"이 된다
+  const t = assignTiers(rankCells([C('a', 'd', 124, 3), C('b', 'd', 1, 2), C('c', 'd', 2375, 1)], (c) => c.v));
+  assert.equal(t.get('b').tier, 't1');
+  assert.equal(rankChainText(t.get('b')), '2 / 3 · 앞선 구역 반지하 주택 누적 4.9% → 5% 미만 = 최우선');
+  assert.equal(rankChainText({ rank: 7, total: 50, cumPct: 9.99, tier: 't2' }), '7 / 50 · 앞선 구역 반지하 주택 누적 9.9% → 5% 이상 10% 미만 = 우선');
+  // 표시 숫자 = 정수 버림 floor(누적 × 1000 ÷ 전체) ÷ 10(부동소수 곱에서 한 칸 내려가지 않는다), 보이는 수가 단계 구간 안
+  for (const sum of [60, 412, 997, 2500, 12345]) {
+    const cum = Array.from({ length: sum + 1 }, (_, i) => i);
+    for (const c of cum) {
+      const d = Math.floor((c * 1000) / sum);
+      const pct = (c * 100) / sum;
+      const tier = TIERS.find((x) => c * 100 < x.pct * sum)?.key ?? OTHER.key;
+      const text = rankChainText({ rank: 1, total: 1, cumPct: pct, tier });
+      assert.ok(text.includes(` 누적 ${Math.floor(d / 10)}.${d % 10}% → `), `${c}/${sum}: ${text}`);
+    }
+  }
+});
+
+test('rankChainText: no tier or no cumPct → rank / total only (no chain)', () => {
+  assert.equal(rankChainText({ rank: 3, total: 412, cumPct: 2.1, tier: null }), '3 / 412');
+  assert.equal(rankChainText({ rank: 3, total: 412, tier: 't1' }), '3 / 412');
+  assert.equal(rankChainText({ rank: 3, total: 412, cumPct: NaN, tier: 't1' }), '3 / 412');
+});
+
+test('rankChainText lines are formal style (isFormalLine)', () => {
+  for (const [tier, cumPct] of [['t1', 2.1], ['t2', 7.35], ['t3', 12], ['t0', 31.5]]) {
+    const s = rankChainText({ rank: 12, total: 412, cumPct, tier });
+    assert.ok(isFormalLine(s), s);
+  }
 });
 
 test('inScope by budget', () => {

@@ -88,7 +88,7 @@ test('fixed strings of the inspection screen', () => {
   ]);
   assert.deepEqual(FIXED_NOTICES, [
     PRIORITY_NOTICE,
-    '점검 순위는 지형·건축물 조건과 2010·2011년 침수흔적 거리로 결정(강우 시나리오 적용 시 제외)',
+    '점검 순위는 지형·건축물 조건과 2010·2011년 침수흔적 거리로 결정(강우 시나리오 적용 시 구역별 강우도 반영)',
     '순위 밖 구역도 침수 가능',
   ]);
   assert.equal(FIXED_NOTICES[0], '재해약자·동행파트너 매칭 가구, 침수방지시설 미설치 가구, 주거안전망시스템 현장조사 상위 등급 주택은 이 순위와 무관하게 우선 대응');
@@ -152,7 +152,7 @@ test('tierStyle: in-scope cells get the bold border, colours by tier', () => {
   assert.deepEqual(tierStyle('t1', true), { tier: 't1', fillColor: TIER_COLORS.t1, border: true });
   assert.deepEqual(tierStyle('t2', true), { tier: 't2', fillColor: TIER_COLORS.t2, border: true });
   assert.deepEqual(tierStyle('t3', false), { tier: 't3', fillColor: TIER_COLORS.t3, border: false });
-  // 화면 v3 수정 1회차: 그 외 칸은 흑백 배경지도 위에서 사라지지 않게 1px 진회색 테두리(map.CELL_OTHER_LINE)를 단다
+  // 화면 v3 수정 1회차: 그 외 칸은 옅은 배경지도 위에서 사라지지 않게 1px 진회색 테두리(map.CELL_OTHER_LINE)를 단다
   assert.deepEqual(tierStyle('t0', false), { tier: 't0', fillColor: TIER_OTHER_COLOR, border: false, line: CELL_OTHER_LINE });
   // 점검 범위(5·10·20)와 함께: 색은 범위와 무관하게 고정, 굵은 테두리는 고른 단계까지
   for (const [pct, bordered] of [[5, ['t1']], [10, ['t1', 't2']], [20, ['t1', 't2', 't3']]]) {
@@ -238,7 +238,7 @@ test('tierModel: ranks the gu cells by cellIdx and assigns tiers by cumulative �
   }
   // rain none: 60mm 순서 c9(20) > c8(10) > c7 … 누적 0 → 최우선, 20 → 그 외(5%·10%·20%를 모두 넘음). 큰 칸 혼자 최우선
   const none = tierModel(C, NONE, LV).tiers;
-  assert.deepEqual(none.get(C[9].id), { tier: 't1', rank: 1, total: 10 });
+  assert.deepEqual(none.get(C[9].id), { tier: 't1', rank: 1, total: 10, cumPct: 0 }); // cumPct: 앞선 구역 없음(설명 Task 2)
   assert.equal(none.get(C[8].id).tier, 't0');
   // p2025: c0(4) → t1, c1(6) 앞 누적 4 → t1(4 < 5), c2 앞 누적 10 → t3(10 < 20), c3 앞 20 → t0
   const p = tierModel(C, P2025, LV).tiers;
@@ -723,9 +723,13 @@ test('actionBoxHtml: three levels, a suggested range button only for contact and
   const years = [2020, 2022, 2023, 2024];
   const rate = { bin: '40–50mm', n: 20000, k: 500, rate: 0.025, share2022: 0.9, masked: false, years, rate_max: null, top: { bin: '80mm 이상', rate: 0.18 } };
   assert.match(textOf(actionBoxHtml(actionLevel(40), rate)),
-    /강도 안내\(시간당 40–50mm 구간\): 2020·2022·2023·2024년 같은 강우를 겪은 반지하 주택 중 2\.5% 침수 기록\(80mm 이상 구간 18%\) · 이 구간 기록의 90%가 2022년 · 피해 신청·조사 기록 기준, 침수 확률 아님/);
+    /강도 안내\(시간당 40–50mm 구간\): 2020–2024년 같은 강우를 겪은 반지하 주택 중 2\.5% 침수 기록\(80mm 이상 구간 18%\) · 이 구간 기록의 90%가 2022년 · 피해 신청·조사 기록 기준, 침수 확률 아님/);
   assert.doesNotMatch(actionBoxHtml(actionLevel(40), rate), /2020–24/);
-  assert.match(textOf(actionBoxHtml(actionLevel(40), { ...rate, years: [2020, 2022] })), /: 2020·2022년 같은 강우를/);
+  assert.match(textOf(actionBoxHtml(actionLevel(40), { ...rate, years: [2020, 2022] })), /: 2020–2022년 같은 강우를/);
+  // 사용자 지시(12-12): 연도는 기간 표기(최소–최대년), 한 해면 그 해, 없으면 "학습 자료에서"
+  assert.match(textOf(actionBoxHtml(actionLevel(40), { ...rate, years: [2024, 2020, 2022] })), /: 2020–2024년 같은 강우를/);
+  assert.match(textOf(actionBoxHtml(actionLevel(40), { ...rate, years: [2022] })), /: 2022년 같은 강우를/);
+  assert.match(textOf(actionBoxHtml(actionLevel(40), { ...rate, years: [] })), /: 학습 자료에서 같은 강우를/);
   const masked = { bin: '30–40mm', n: 30000, k: '1–4', rate: null, share2022: null, masked: true, years, rate_max: null, top: rate.top };
   assert.match(textOf(actionBoxHtml(actionLevel(35), masked)), /강도 안내\(시간당 30–40mm 구간\): 기록 수 1–4\(비율 생략\)/);
   for (const h of [normal, contact, inspect, actionBoxHtml(actionLevel(40), rate), actionBoxHtml(actionLevel(35), masked)]) screenClean(textOf(h));
@@ -760,7 +764,7 @@ test('actionBoxHtml intensity line: comparison point and caveat, small rates, an
   const line = (r) => textOf(actionBoxHtml(actionLevel(45), { masked: false, share2022: null, years, rate_max: null, top, ...r }));
   // 비교점과 단서 두 부분
   assert.match(line({ bin: '40–50mm', n: 189906, k: 140, rate: 0.000737, share2022: 0.107143 }),
-    /: 2020·2022·2023·2024년 같은 강우를 겪은 반지하 주택 중 0\.074% 침수 기록\(80mm 이상 구간 12\.6%\) · 이 구간 기록의 10\.7%가 2022년 · 피해 신청·조사 기록 기준, 침수 확률 아님$/);
+    /: 2020–2024년 같은 강우를 겪은 반지하 주택 중 0\.074% 침수 기록\(80mm 이상 구간 12\.6%\) · 이 구간 기록의 10\.7%가 2022년 · 피해 신청·조사 기록 기준, 침수 확률 아님$/);
   assert.match(line({ bin: '40–50mm', n: 189906, k: 140, rate: 0.000737 }), /반지하 주택 중 0\.074% 침수 기록\(80mm 이상 구간 12\.6%\) · 피해 신청·조사 기록 기준, 침수 확률 아님$/);
   assert.match(line({ bin: '60–80mm', n: 85275, k: 402, rate: 0.004714, share2022: 0.932836 }), /반지하 주택 중 0\.47% 침수 기록\(80mm 이상 구간 12\.6%\) · 이 구간 기록의 93\.3%가 2022년/);
   assert.match(line({ bin: '80mm 이상', n: 66010, k: 8349, rate: 0.126481, share2022: 1 }), /반지하 주택 중 12\.6% 침수 기록\(구간 중 가장 높음\) · 이 구간 기록의 100%가 2022년 · /);
@@ -768,10 +772,10 @@ test('actionBoxHtml intensity line: comparison point and caveat, small rates, an
   assert.match(line({ bin: '40–50mm', n: 189906, k: 140, rate: 0.000737, top: null }), /반지하 주택 중 0\.074% 침수 기록 · 피해 신청·조사 기록 기준, 침수 확률 아님$/);
   // n 0: ⑥-4와 같은 문구
   const none = line({ bin: '20mm 미만', n: 0, k: 0, rate: null, masked: true });
-  assert.match(none, /강도 안내\(시간당 20mm 미만 구간\): 2020·2022·2023·2024년 학습 호우에 이 강우를 겪은 반지하 주택 없음$/);
+  assert.match(none, /강도 안내\(시간당 20mm 미만 구간\): 2020–2024년 학습 호우에 이 강우를 겪은 반지하 주택 없음$/);
   // 2차 가림: 비공개 + 상한(올림) + 비교점 + 단서. 점 값·가림 설명 용어 없음
   const second = line({ bin: '30–40mm', n: 251150, k: '가림', rate: null, masked: true, rate_max: 0.000168 });
-  assert.match(second, /강도 안내\(시간당 30–40mm 구간\): 기록 수 비공개 · 2020·2022·2023·2024년 같은 강우를 겪은 반지하 주택 중 0\.017% 이하 침수 기록\(80mm 이상 구간 12\.6%\) · 피해 신청·조사 기록 기준, 침수 확률 아님$/);
+  assert.match(second, /강도 안내\(시간당 30–40mm 구간\): 기록 수 비공개 · 2020–2024년 같은 강우를 겪은 반지하 주택 중 0\.017% 이하 침수 기록\(80mm 이상 구간 12\.6%\) · 피해 신청·조사 기록 기준, 침수 확률 아님$/);
   assert.doesNotMatch(second, /가림|합계로 드러나지|비율 생략/);
   assert.match(line({ bin: '30–40mm', n: 251150, k: '가림', rate: null, masked: true }), /: 기록 수 비공개$/);    // 상한이 없으면 그것만
   // 가림 쪽으로 실패: 계약 밖 기록 수(정수 1–4, 다른 글자)는 비율을 넣어 와도 내지 않는다
@@ -803,7 +807,7 @@ test('a real 30–40 mm forecast maximum: 사전 연락 권고 with the upper bo
   const a = applyForecast({ kind: 'forecast', mode: 'h24' }, cells, fakeForecast(33.4), null);
   assert.equal(a.action.level, 'contact');
   const t = textOf(actionBoxHtml(a.action, rateFor(a.maxMm, RAIN_RATE), 0.1, a.boxNotes));
-  assert.ok(t.includes('강도 안내(시간당 30–40mm 구간): 기록 수 비공개 · 2020·2022·2023·2024년 같은 강우를 겪은 반지하 주택 중 0.017% 이하 침수 기록'
+  assert.ok(t.includes('강도 안내(시간당 30–40mm 구간): 기록 수 비공개 · 2020–2024년 같은 강우를 겪은 반지하 주택 중 0.017% 이하 침수 기록'
     + `(80mm 이상 구간 12.6%)${CAVEAT}`), t);
   assert.equal(RAIN_RATE.bins[2].rate_max, 0.000168);
   screenClean(t);

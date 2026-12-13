@@ -111,7 +111,7 @@ export async function copyOut(text, status, fallback) {
 }
 
 /** 펼침 목록 항목 글자. */
-export const zoneItemText = ({ title, tierLabel: label, n_p4 }) => `${title} · ${label} · 반지하 주택 ${n_p4}곳`;
+export const zoneItemText = ({ title, tierLabel: label, rank, n_p4 }) => `${title} · ${label} · 구 내 ${rank}위 · 반지하 주택 ${n_p4}곳`;
 
 /** 인쇄 목록 항목 글자(구 내 순위를 함께 적는다). */
 export const printItemText = ({ title, tierLabel: label, rank, n_p4 }) => `${title} · ${label} · 구 내 ${rank}위 · 반지하 주택 ${n_p4}곳`;

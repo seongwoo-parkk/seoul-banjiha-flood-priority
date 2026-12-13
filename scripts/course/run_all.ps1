@@ -9,6 +9,8 @@ $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot\..\py.ps1" scripts\course\c08_e3_interpret.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c09_e6_spatial.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c11_cell_info.py
+# 계약 1.3: 구역 조건 몫 why(reports/course/web/cell_why.csv, c06이 cell_info에 싣는다)
+& "$PSScriptRoot\..\py.ps1" scripts\course\c17_cell_why.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c14_rain_rate.py
 & "$PSScriptRoot\..\py.ps1" scripts\course\c06_export_web.py --out web\data
 # 예보 Task 1·7: 기상청 예보 격자(c06이 쓴 web/data/cells를 읽으므로 c06 뒤)

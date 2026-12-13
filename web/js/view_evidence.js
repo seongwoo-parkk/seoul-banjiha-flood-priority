@@ -30,6 +30,7 @@ import { esc, tableHtml } from './tablehtml.js';
 import { termLabel, titleLabel, noteLabel } from './labels.js';
 import { binLabel, ratePct, ratePctMax } from './forecast.js';
 import { isContractRecord, MASK_RANGE, MASKED, MASKED_LABEL } from './format.js';
+import { flowHtml } from './flow.js';
 
 export const PLACEHOLDER = '자료를 불러오지 못했습니다.';
 
@@ -37,6 +38,15 @@ export const PLACEHOLDER = '자료를 불러오지 못했습니다.';
 export function isSlideLine(s) {
   const t = String(s ?? '').trim();
   return t.length > 0 && !/[.。]$/.test(t) && !/(다|요)\)?$/.test(t);
+}
+
+/**
+ * 새 화면 문구의 공용 문체 검사(설명 계획 Global Constraints, Task 2·3·4·6·6b 시험이 함께 쓴다): isSlideLine이고 "?"가 없고,
+ * 줄과 가운뎃점(·)으로 나눈 구절 끝이 나·까·죠·요·해요·거예요(묻는 말·구어체)가 아니다. 예: "무엇을 돕나"·"누구를 위해요"·"맞나?" 거부
+ */
+export function isFormalLine(s) {
+  const t = String(s ?? '').trim();
+  return isSlideLine(t) && !/[?？]/.test(t) && t.split('·').every((p) => !/(나|까|죠|요|해요|거예요)$/.test(p.trim()));
 }
 
 // ---- 고정 문장(명사형 개조식, 12-06 발표형 개편. 내용은 F8·F9 브리프와 감사 정정 그대로) ----
@@ -83,6 +93,11 @@ export const S7_VARS_LIMITS = Object.freeze([
   '변수 묶음 = 문헌 체계 검토가 아니라 패널 설계와 교차검증 성능으로 정함',
   '2010·2011년 침수흔적 거리 추가와 모형 비교에 같은 교차검증 사용',
 ]);
+// ③-7 점검 순위 산정 흐름도(설명 Task 4, flow.js)의 보는 법. 같은 흐름도가 담당자 탭 사용 시점 아래 접힌 상자에도 있다
+export const S7_FLOW_READ = Object.freeze([
+  '번호 = 계산 순서(1–3 필지 단위, 4–6 100m 구역 단위)',
+  '담당자 탭 점검 순위 화면의 접힌 상자(점검 순위 산정 방법)에도 같은 흐름도',
+]);
 // 감사 M-10(12-06): MAUP 표는 2022년·100m 구역도 비교하므로 범위를 잔차 등급·LISA로 좁히고, ±2 밖 동 수(resid_class 51개 중 24개)를 밝힌다
 export const S8_LIMITS = Object.freeze([
   '잔차 등급·국지 공간 군집(LISA): 2025년 예보 9개 구의 동 단위 결과 · 공간 단위 문제(MAUP) 표는 2022년·100m 구역도 비교',
@@ -95,8 +110,14 @@ export const S8_LIMITS = Object.freeze([
 // 수정 1회차: 단위 선택 근거 문구는 넣지 않는다(기록된 근거 = 설계 v4 0장 표 서비스 단위 행, 2022 겹밖. 18개 중 10개가 2025 비교라
 // 이 줄 뒤에 두면 2025 시험이 단위를 고른 것처럼 읽힌다. 설계 v3 E2: 2025는 모형 선택에 쓰지 않음)
 export const S8_MAUP = '상위 10% 포착률: 같은 사건·입력·순위 18개 비교 모두 100m 구역이 동보다 높음 · 실제 기록 기준 상한도 100m 구역이 높아 무작위 보정 상한 대비 비율로는 100m 구역이 높은 경우 18개 중 11개(섞임, 노트북 02) → 어느 단위가 낫다고 단정하지 않음';
-export const S8_LISA = "전역 공간 자기상관(Moran's I) 검정에서 잔차 군집 뚜렷하지 않음 → 국지 등급은 참고용";
+export const S8_LISA = "전역 공간 자기상관(Moran's I) 검정: 통계량 0.084 · 순열 999회 p 0.062 · 대상 49개 동(이웃 없는 동 2개 제외) → 잔차 군집 뚜렷하지 않음 → 국지 등급은 참고용";
 export const S8_KEYS = Object.freeze([S8_MAUP, S8_LISA]);
+// ④-3·④-4 의미의 해석 줄(최종 감사 12-13): 등급 표(resid_class·lisa_resid)에서 읽은 구별 분포. 수치는 시험이 실자료와 맞춘다
+export const S8_RESID_MEAN = Object.freeze([
+  '구별 분포: 과소 예측 15개 동 중 8개, 과대 예측 9개 동 중 4개가 은평구 → 은평구 안에서 2025년 기록이 예측보다 많은 동(응암1–3동, 역촌동, 신사1·2동, 증산동, 불광1동)과 적은 동(갈현1·2동, 불광2동, 대조동)으로 갈림',
+  '잔차 = 구마다 예측 합을 기록 합에 맞춘 뒤의 값 → 구 사이 비교가 아니라 구 안 동 사이의 상대 차이 · 기록과의 연관, 원인 아님',
+]);
+export const S8_LISA_MEAN = '높음-높음 6개 동 = 은평구 응암1·2동, 신사1·2동, 증산동과 서대문구 북가좌2동(모두 ④-3 과소 예측 동) · 전역 검정 p 0.062 → 참고 수준';
 
 export const S5_LIMITS = Object.freeze([
   '2025년 기록의 66%가 은평구에 집중 → 집계 방식에 따라 결론이 달라짐',
@@ -742,7 +763,7 @@ function varsBody() {
 
 /**
  * ③ 지표 HTML: 한계 → 핵심 → ③-1 FLQ → ③-2 지표 카드(8장) → ③-3 지표 타당성(e5) → ③-4 동 단위 판정 2줄(e1) → ③-5 입지 민감도 지도(e2)
- * → ③-6 변수 선정 근거(고정 문장, 화면 v3 Task 8). 없는 파일 자리는 PLACEHOLDER
+ * → ③-6 변수 선정 근거(고정 문장, 화면 v3 Task 8) → ③-7 점검 순위 산정 흐름도(flow.js, 설명 Task 4). 없는 파일 자리는 PLACEHOLDER
  * @param {{e1?: object, e2?: object, e5?: object}} docs
  * @param {{cards?: object[]}} [indicators] indicators.json(ctx.indicators)
  */
@@ -763,8 +784,10 @@ export function s7Html(docs = {}, indicators) {
       body: `${cards ? '' : placeholder()}${common.lines.length ? list('ev-lines ind-common', common.lines) : ''}`
         + `<div class="ind-grid">${allCards.map((c) => cardHtml(c, common.interpretation)).join('')}</div>`,
       read: ['카드 한 장 = 지표 하나: 식 · 단위 · 시점 · 출처 · 해석',
+        '공간 단위: 앞 7장 = 행정동, 마지막 장 = 100m 구역 · 식의 u = 동, g = 선택 구, i = 반지하 주택 필지, p̂ = 필지의 AI 예측값, N = 필지 수, s = 강우 시나리오',
         `맨 위 공통 해석 = 여러 카드(${CARD_COMMON_MIN}장 이상)에 같은 글자로 반복되는 해석 문장(카드에서는 뺌)`],
-      mean: ['담당자 탭 지도 색 = 마지막 카드의 점검 단계(침수 확률 아님)'] }),
+      mean: ['담당자 탭 지도 색 = 마지막 카드의 점검 단계(침수 확률 아님)',
+        '나머지 카드의 쓰임: 반지하 주거 필지 수 = 구역 카드·동 목록 · 65세 이상·기초생활수급자 비율 = 동 표지 · 구 안 상대 위험 = 동 단위 순위 검증(③-4) · 입지 민감도 = 설명 지표(③-3 · ③-5) · 밀도 = 타당성 비교(③-3) · 구 안 위험 점유율 = 정의만 제시(화면 값 없음)'] }),
     slide({ no: '③-3', title: '지표 타당성', body: validity ? evTable('s7', validity) : placeholder(),
       read: ['ρ = 동 특성과 입지 민감도(서울 60mm 기준)의 스피어만 순위상관(−1–1, 0 = 무관)'], mean: validityMean(validity) }),
     slide({ no: '③-4', title: '동 단위 순위의 2025년 표본 밖 검증',
@@ -776,7 +799,17 @@ export function s7Html(docs = {}, indicators) {
       mean: ['서울 전체 60mm 같은 비 가정에서 조건상 민감한 동의 분포, 침수 확률 아님'] }),
     slide({ no: '③-6', title: '변수 선정 근거', wide: true, body: varsBody(),
       read: ['변수 = 모형 입력 7개, 근거 = 설계 기록(2026년 11월 21–28일) 요약', '⑧ = 참고문헌 절의 해당 출처(같은 창)'] }),
+    slide({ no: '③-7', title: '점검 순위 산정 방법', wide: true, body: flowBody(), read: S7_FLOW_READ }),
   ]);
+}
+
+/**
+ * ③-7 점검 순위 산정 흐름도 본문(설명 Task 4): 흐름도(flow.js, 표지 s7-) → 관련 상자 줄. ③-6은 바로 위 상자라 글자로 적고(같은 절 해시
+ * 링크는 다시 그리지 않아 상자로 가지 않는다), ⑤-7은 그 상자로 가는 같은 창 링크(data-goto-slide, main.js가 절을 그린 뒤 상자를 보인다)
+ */
+function flowBody() {
+  return `${flowHtml('s7')}<p class="note flow-see">관련 상자: ③-6 변수 선정 근거(바로 위) · `
+    + '<a href="#s5" data-goto="s5" data-goto-slide="⑤-7">⑤-7 AI 모형 해석</a></p>';
 }
 
 /**
@@ -806,11 +839,11 @@ export function s8Html(docs = {}) {
       body: `<div class="ev-pair">${figureHtml(residFig)}<div>${resid ? evTable('s8', resid) : placeholder()}`
         + `${rawNote(moranNote(e6?.note))}</div></div>`,
       read: ['잔차 = 기록과 보정 예측의 차이를 표준화한 값', '과소 예측 = 기록이 예측보다 많음(r > 2), 과대 예측 = r < −2, 나머지 보통'],
-      mean: classCounts(resid, RESID_ORDER) }),
+      mean: [...classCounts(resid, RESID_ORDER), ...(resid ? S8_RESID_MEAN : [])] }),
     slide({ no: '④-4', title: '2025년 잔차 국지 공간 군집(LISA)', wide: true,
       body: `<div class="ev-pair">${figureHtml(lisaFig)}${lisa ? evTable('s8', lisa) : placeholder()}</div>`,
       read: ['높음-높음·낮음-낮음 = 잔차가 비슷한 동끼리 모인 군집', '높음-낮음·낮음-높음 = 주변과 반대인 동, 유의 수준 0.05(순열 999회)'],
-      mean: classCounts(lisa, LISA_ORDER) }),
+      mean: [...classCounts(lisa, LISA_ORDER), ...(lisa ? [S8_LISA_MEAN] : [])] }),
   ]);
 }
 
@@ -1012,7 +1045,12 @@ const rateBins = (doc) => (Array.isArray(doc?.bins) ? doc.bins.filter((b) => b &
 const binName = (b) => binLabel(b.lo ?? null, b.hi ?? null);
 const publicK = (k) => isContractRecord(k) && typeof k === 'number';
 const hasMax = (b) => b.k === MASKED && typeof b.rate_max === 'number' && Number.isFinite(b.rate_max);
-const yearsText = (doc) => (Array.isArray(doc?.years) && doc.years.length ? `${doc.years.join('·')}년 ` : '');
+// 사용자 지시(12-12): 학습 연도는 기간 표기(최소–최대년). 한 해면 그 해, 없으면 연도 없이
+const yearsText = (doc) => {
+  const ys = Array.isArray(doc?.years) ? doc.years : [];
+  if (!ys.length) return '';
+  return ys.length === 1 ? `${ys[0]}년 ` : `${Math.min(...ys)}–${Math.max(...ys)}년 `;
+};
 const pct1 = (x) => String(Math.round(x * 1000) / 10);
 
 /** ⑥-4 표(evTable 꼴 {id, title, columns, rows}). 구간이 없으면 null. */

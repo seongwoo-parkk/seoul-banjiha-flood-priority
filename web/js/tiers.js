@@ -19,6 +19,7 @@ export function rankCells(cells, idxOf) {
 // 단계 배정. b = 그 칸을 더하기 전의 누적 n_p4 ÷ 전체 n_p4이고, b가 처음으로 pct% 미만인 단계를 준다(어디에도 없으면 t0).
 // n_p4는 정수이므로 b < pct/100을 누적·100 < pct·전체로 비교해 경계(예: 3/60 = 5%)에서 부동소수 오차를 피한다.
 // total은 구 안 칸 수다(문안 "구 내 {total}개 구역 중 {rank}위").
+// cumPct = b × 100(그 칸 앞 누적 비율, 0–100. 계산 사슬 rankChainText의 표시값이고 판정에는 쓰지 않는다)
 export function assignTiers(ranked) {
   const sumP4 = ranked.reduce((s, r) => s + r.cell.n_p4, 0);
   const total = ranked.length;
@@ -26,10 +27,31 @@ export function assignTiers(ranked) {
   let cum = 0;
   for (const r of ranked) {
     const tier = TIERS.find((t) => cum * 100 < t.pct * sumP4)?.key ?? OTHER.key;
-    out.set(r.cell.id, { tier, rank: r.rank, total });
+    out.set(r.cell.id, { tier, rank: r.rank, total, cumPct: (cum * 100) / sumP4 });
     cum += r.cell.n_p4;
   }
   return out;
+}
+
+// 단계별 누적 비율 구간 글자: t1 "5% 미만", t2 "5% 이상 10% 미만", t3 "10% 이상 20% 미만", t0 "20% 이상"
+function tierRange(tier) {
+  if (tier === OTHER.key) return `${TIERS[TIERS.length - 1].pct}% 이상`;
+  const i = TIERS.findIndex((t) => t.key === tier);
+  if (i < 0) throw new RangeError(`unknown tier: ${tier}`);
+  return `${i > 0 ? `${TIERS[i - 1].pct}% 이상 ` : ''}${TIERS[i].pct}% 미만`;
+}
+
+/**
+ * 구 내 순위 값과 계산 사슬(설명 Task 2): "{rank} / {total} · 앞선 구역 반지하 주택 누적 {cumPct}% → {구간} = {단계}".
+ * 표시 %는 소수 1자리 버림이다(반올림하면 4.96%가 "5.0% → 5% 미만"으로 판정과 어긋난다. 정수 경계 3/60 = 5%는 "5.0%"로 우선).
+ * tier가 없거나(null) cumPct가 수가 아니면(사슬 자료 없음) "{rank} / {total}"만 돌려준다
+ * @param {{rank: number, total: number, cumPct?: number, tier: string | null}} t assignTiers의 항목
+ */
+export function rankChainText({ rank, total, cumPct, tier }) {
+  const head = `${rank} / ${total}`;
+  if (tier == null || !Number.isFinite(cumPct)) return head;
+  const pct = (Math.floor(cumPct * 10) / 10).toFixed(1);
+  return `${head} · 앞선 구역 반지하 주택 누적 ${pct}% → ${tierRange(tier)} = ${tierLabel(tier)}`;
 }
 
 // 점검 범위: 범위 비율(5·10·20) 이하의 단계가 범위 안이다. 5 → t1, 10 → t1·t2, 20 → t1·t2·t3. t0은 늘 범위 밖이다.

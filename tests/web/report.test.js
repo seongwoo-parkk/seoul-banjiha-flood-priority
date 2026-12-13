@@ -110,18 +110,48 @@ test('dongListTsv: header, 주민센터 suffix, tabs in fields become spaces', (
   ].join('\n'));
 });
 
-// 담당자 탭 문구 규칙(Global Constraints): 금지어가 없어야 한다. 예외는 고정 문구 "침수 확률 아님"
+// 설명 Task 3: 구역 문안에 "색 근거" 한 줄(점검 단계 줄 다음, 카드 행 순서와 같다). 값은 why.whyReportText(조건 6개 몫 |몫| 큰 순 ×값,
+// 강우 시나리오면 강우 몫, 곱). why가 없으면(구판 자료·받기 실패) 줄이 없다
+const WHY_TEXT_LINE = '경사 ×2.3 · 2010·2011년 침수흔적 거리 ×1.9 · 상대 고도 ×1.5 · 사용승인 연도 ×1.2 · 지상 층수 비슷 · 세대 수 비슷 → 모두 곱하면 ×7.2';
+const WHY_TEXT_RAIN = '경사 ×2.3 · 2010·2011년 침수흔적 거리 ×1.9 · 상대 고도 ×1.5 · 사용승인 연도 ×1.2 · 지상 층수 비슷 · 세대 수 비슷 · '
+  + '강우 몫(구 전체 강우 변화 대비) ×0.4 → 모두 곱하면 ×2.8 = 조건·강우 몫이 모두 구 평균인 경우 대비 이 구역 값';
+test('zoneReport: the color basis line goes right after the tier line, only when given', () => {
+  const args = { gu: '은평구', road: '통일로85길', bjd: '갈현동', hdong: '갈현1동', tierLabel: '최우선', rank: 3, total: 412,
+    info: { elev_m: -3, slope_deg: 2, apr_year: 1989 }, elevPct: 10, n_p4: 12, units: 48, scenario: '과거 호우 재현 2025.8.13' };
+  assert.deepEqual(zoneReport({ ...args, why: WHY_TEXT_LINE }).split('\n'), [
+    '□ 은평구 통일로85길 일원(갈현동, 관할 갈현1동)',
+    ' ※ 강우 시나리오 적용(과거 호우 재현 2025.8.13)',
+    ' - 점검 단계: 최우선(구 내 412개 구역 중 3위)',
+    ` - 색 근거(×1 = 조건 몫이 모두 구 평균인 경우): ${WHY_TEXT_LINE}`,
+    ' - 구역 조건: 주변 500m 대비 3m 낮음(구 내 낮은 순 상위 10%), 경사 2.0°, 사용승인 1989년',
+    ' - 거주 현황: 반지하 주택 12곳(필지 기준), 해당 건물 전체 48세대',
+    ` - 순위 기준: ${RANK_BASIS}`,
+  ]);
+  for (const why of [undefined, null, '']) assert.ok(!zoneReport({ ...args, why }).includes('색 근거'), String(why));
+  assert.equal(zoneReport({ ...args, why: null }), zoneReport(args));
+  // 강우 시나리오가 순위에 반영된 값(Ruling 18): 강우 몫 이름과 곱 줄 기준을 화면 그대로 쓴다
+  assert.equal(zoneReport({ ...args, why: WHY_TEXT_RAIN }).split('\n')[3], ` - 색 근거(×1 = 조건 몫이 모두 구 평균인 경우): ${WHY_TEXT_RAIN}`);
+});
+
+// 담당자 탭 문구 규칙(Global Constraints): 금지어가 없어야 한다. 예외는 고정 문구 "침수 확률 아님"과 계획이 정한 색 근거 구절
+// "×1 = 조건 몫이 모두 구 평균인 경우"(줄 머리), "조건·강우 몫이 모두 구 평균인 경우 대비 이 구역 값"(강우 시나리오 곱, Ruling 18)
+// (copy.test OFFICIAL_EXCEPTIONS와 같은 글자)
 const BANNED = ['점수', '구 평균', '서울 평균', '배수', '위험도', '상대 위험', '확률', '모형값', '조건 유사도', '영향도'];
 test('report text has no official-tab banned words', () => {
   const texts = [
     zoneReport({ gu: '은평구', road: '통일로85길', bjd: '갈현동', hdong: '갈현1동', tierLabel: '최우선', rank: 1, total: 9,
       info: { elev_m: -1, slope_deg: 1, apr_year: 1990 }, elevPct: 5, n_p4: 5, units: 10, scenario: '가상 강우 집중' }),
+    zoneReport({ gu: '은평구', road: null, bjd: '갈현동', hdong: '갈현1동', tierLabel: '최우선', rank: 1, total: 9,
+      info: null, elevPct: null, n_p4: 5, units: null, scenario: null, why: WHY_TEXT_LINE }),
+    zoneReport({ gu: '은평구', road: null, bjd: '갈현동', hdong: '갈현1동', tierLabel: '최우선', rank: 1, total: 9,
+      info: null, elevPct: null, n_p4: 5, units: null, scenario: '과거 호우 재현 2025.8.13', why: WHY_TEXT_RAIN }),
     guPlanReport({ gu: '은평구', budgetLabel: '상위 5%', nCells: 1, nP4: 5, byDong: [{ hdong: '갈현1동', cells: 1 }], scenario: '가상 강우 집중' }),
     dongListTsv([{ hdong: '갈현1동', title: '갈현동 일원', tierLabel: '최우선', rank: 1, n_p4: 5 }]),
     PRIORITY_NOTICE, TRACE_CAVEAT, ...FIELD_CHECKS,
   ];
   for (const t of texts) {
-    const s = t.replaceAll('침수 확률 아님', '');
+    const s = t.replaceAll('침수 확률 아님', '').replaceAll('×1 = 조건 몫이 모두 구 평균인 경우', '')
+      .replaceAll('조건·강우 몫이 모두 구 평균인 경우 대비 이 구역 값', '');
     for (const w of BANNED) assert.ok(!s.includes(w), `${w} in ${JSON.stringify(t)}`);
     assert.doesNotMatch(s, /평균의 [\d.]+배/);
   }

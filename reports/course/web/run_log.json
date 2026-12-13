@@ -1,6 +1,6 @@
 {
   "step": "web",
-  "time": "2026-12-06T09:21:01+09:00",
+  "time": "2026-12-12T17:50:27+09:00",
   "packages": {
     "python": "3.12.13",
     "numpy": "2.4.6",
@@ -193,66 +193,70 @@
       "sha256": "4729aaa70b1945490964d8a5d25b166009ed686b809960680d9361d9b5904bcb"
     },
     {
+      "path": "reports/course/web/cell_why.csv",
+      "sha256": "60ef4113bb7e1479a4b96d3bd4ed1f03018ffd914fd7356e9352b3aa1d99e549"
+    },
+    {
       "path": "reports/course/fig/e3_shap_main.png",
-      "sha256": "892e41167d300bfba0404e6bcf1b3d019fef62e6b6df45adbf1583124821bae3"
+      "sha256": "30dcd1aa682ee7ea7e22bfaee9be7a87d2a7a33b789ce29df640dafaf8340585"
     },
     {
       "path": "reports/course/fig/e5_flq60.png",
-      "sha256": "0bde904ef40f1b598bf8da99f0f3cfe07ff9b683924279bddb01d881af805d9f"
+      "sha256": "ac2bf8cf6798f38430f8269ce4d2277fe69687305e23b3df1744434d2e21150a"
     },
     {
       "path": "reports/course/fig/e6_lisa.png",
-      "sha256": "490bd6f7ebc183d1c66663f265a98d702566aba421ab2e3696622412353a2db6"
+      "sha256": "c3a833830a7b26d61ff54def622c3cb0c034d8a217b03c6856162ef80031876f"
     },
     {
       "path": "reports/course/fig/e6_maup.png",
-      "sha256": "ef12c09428b99331fac812c90a6f88ce6863bfda5e825b5b776a1880d8112dab"
+      "sha256": "e92a3404b5729eb9a8212fa13a19501dde3205c730343686b3813ee4b216868d"
     },
     {
       "path": "reports/course/fig/e6_resid.png",
-      "sha256": "68cca87430edc163802b7935cdc13f28a64701ec38eedc248024c4a7f0fc5718"
+      "sha256": "9e3d9059640c3c063390c01aed6cbf388fb2e6f9f4389baab54fddf8c7d6b49c"
     },
     {
       "path": "data/raw/admdong/HangJeongDong_ver20220701.geojson",
       "sha256": "f1b3c582a72ef2d7fe3924a44ecab18dd316598568d366a870701ec8e1cef3ba"
     }
   ],
-  "git_head": "830fd11a4069a61f2e10039feaccff35bcd187ed",
+  "git_head": "7156a8aa6fccaee5d02ec49df3857183287d616d",
   "extra": {
     "script": "scripts/course/c06_export_web.py",
     "out": "web/data",
     "synthetic": false,
     "sizes": {
-      "../assets/fig/e3_shap_main.png": 128068,
-      "../assets/fig/e5_flq60.png": 256091,
-      "../assets/fig/e6_lisa.png": 166238,
-      "../assets/fig/e6_maup.png": 82836,
-      "../assets/fig/e6_resid.png": 176838,
-      "cell_info/11110.json": 59563,
-      "cell_info/11140.json": 21638,
-      "cell_info/11170.json": 65580,
-      "cell_info/11200.json": 50153,
-      "cell_info/11215.json": 98583,
-      "cell_info/11230.json": 70123,
-      "cell_info/11260.json": 100153,
-      "cell_info/11290.json": 111728,
-      "cell_info/11305.json": 100127,
-      "cell_info/11320.json": 60433,
-      "cell_info/11350.json": 34202,
-      "cell_info/11380.json": 117728,
-      "cell_info/11410.json": 85760,
-      "cell_info/11440.json": 80636,
-      "cell_info/11470.json": 72683,
-      "cell_info/11500.json": 93743,
-      "cell_info/11530.json": 69920,
-      "cell_info/11545.json": 57528,
-      "cell_info/11560.json": 58005,
-      "cell_info/11590.json": 84224,
-      "cell_info/11620.json": 130468,
-      "cell_info/11650.json": 48103,
-      "cell_info/11680.json": 68515,
-      "cell_info/11710.json": 73512,
-      "cell_info/11740.json": 72753,
+      "../assets/fig/e3_shap_main.png": 131145,
+      "../assets/fig/e5_flq60.png": 257241,
+      "../assets/fig/e6_lisa.png": 169838,
+      "../assets/fig/e6_maup.png": 87410,
+      "../assets/fig/e6_resid.png": 180454,
+      "cell_info/11110.json": 69405,
+      "cell_info/11140.json": 25175,
+      "cell_info/11170.json": 76090,
+      "cell_info/11200.json": 58517,
+      "cell_info/11215.json": 115035,
+      "cell_info/11230.json": 81745,
+      "cell_info/11260.json": 116321,
+      "cell_info/11290.json": 129990,
+      "cell_info/11305.json": 116771,
+      "cell_info/11320.json": 70358,
+      "cell_info/11350.json": 39868,
+      "cell_info/11380.json": 137074,
+      "cell_info/11410.json": 100006,
+      "cell_info/11440.json": 94197,
+      "cell_info/11470.json": 84809,
+      "cell_info/11500.json": 109262,
+      "cell_info/11530.json": 81594,
+      "cell_info/11545.json": 66786,
+      "cell_info/11560.json": 67623,
+      "cell_info/11590.json": 98236,
+      "cell_info/11620.json": 152369,
+      "cell_info/11650.json": 56300,
+      "cell_info/11680.json": 80212,
+      "cell_info/11710.json": 85887,
+      "cell_info/11740.json": 84835,
       "cells/11110.json": 126464,
       "cells/11140.json": 45331,
       "cells/11170.json": 135988,
@@ -288,7 +292,7 @@
       "evidence/e6.json": 12515,
       "evidence/e7.json": 2288,
       "gu.geojson": 51003,
-      "indicators.json": 7596,
+      "indicators.json": 7916,
       "meta.json": 2220,
       "records.json": 26046,
       "story.json": 1123
@@ -372,7 +376,8 @@
       "n_cells": 12184,
       "n_road": 11960,
       "n_bjd_only": 224,
-      "n_none": 0
+      "n_none": 0,
+      "n_why": 12184
     },
     "excluded_small_dong": {
       "note": "P4 30필지 미만 동은 공개 표·화면에서 빼고, 구·서울 평균(기준값)도 P4 30필지 이상 동 필지로만 구한다. 이 동들의 필지는 구·서울 기록 합계에는 들어간다. 다수 동이 빠지는 동인 100m 칸도 표시하지 않는다.",

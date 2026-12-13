@@ -1,6 +1,7 @@
 // 담당자 탭 문안(순수 모듈, DOM·Leaflet 없음).
 // 구역 문안·구 점검 계획 문안·주민센터 목록(TSV)의 글자를 만든다. 고정 문장은 Global Constraints 원문 그대로다.
 // 담당자 탭 금지어(점수·위험도·확률 등)를 쓰지 않는다. 예외는 RANK_BASIS 안의 고정 문구 "침수 확률 아님"이다.
+import { WHY_TEXT } from './why.js';
 
 export const RANK_BASIS = '지형·건축물 조건과 2010·2011년 침수흔적 거리로 학습한 AI 모형의 구 내 상대 순위(학습 자료 2020–2024 침수흔적도, 대부분 2022.8 호우, 침수 확률 아님)';
 export const PRIORITY_NOTICE = '재해약자·동행파트너 매칭 가구, 침수방지시설 미설치 가구, 주거안전망시스템 현장조사 상위 등급 주택은 이 순위와 무관하게 우선 대응';
@@ -34,7 +35,8 @@ export function scenarioLine(name) {
 }
 
 // 구역 문안. info(cell_info 항목)가 없으면 구역 조건 줄을, units가 없으면 세대 수를 뺀다. scenario는 rainScenarioName 값(없으면 null)이다.
-export function zoneReport({ gu, road, bjd, hdong, tierLabel, rank, total, info, elevPct, n_p4, units, scenario }) {
+// why는 색 근거 값(why.whyReportText, 설명 Task 3): 있으면 점검 단계 줄 다음에 "색 근거(×1 정의): …" 한 줄(카드 행 순서와 같다)
+export function zoneReport({ gu, road, bjd, hdong, tierLabel, rank, total, info, elevPct, n_p4, units, scenario, why = null }) {
   let head;
   if (road && bjd) head = `□ ${gu} ${road} 일원(${bjd}, 관할 ${hdong})`;
   else if (bjd) head = `□ ${gu} ${bjd} 일원(관할 ${hdong})`;
@@ -42,6 +44,7 @@ export function zoneReport({ gu, road, bjd, hdong, tierLabel, rank, total, info,
   const lines = [head];
   if (scenario) lines.push(` ${scenarioLine(scenario)}`);
   lines.push(` - 점검 단계: ${tierLabel}(구 내 ${fmtN(total)}개 구역 중 ${fmtN(rank)}위)`);
+  if (why) lines.push(` - ${WHY_TEXT.title}(${WHY_TEXT.base}): ${why}`);
   if (info) {
     lines.push(` - 구역 조건: ${elevText(info.elev_m)}(구 내 낮은 순 상위 ${elevPct}%), 경사 ${info.slope_deg.toFixed(1)}°, 사용승인 ${info.apr_year}년`);
   }

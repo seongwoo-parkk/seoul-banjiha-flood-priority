@@ -142,7 +142,7 @@ test('tier colours: three risk-ramp steps darker toward 최우선, other is ligh
   assert.ok(Object.isFrozen(TIER_COLORS));
 });
 // 화면 v3 수정 1회차: 그 외 칸 테두리 색. ColorBrewer Greys #737373(무채색)이고 그 외 채움(#d9d9d9) 대비 3:1 이상이라
-// 흑백 배경지도 위에서도 칸 모양이 보인다. 자료 없음 회색과 다르다
+// 옅은 배경지도 위에서도 칸 모양이 보인다. 자료 없음 회색과 다르다
 test('tier other outline is a Greys step with at least 3:1 against the 그 외 fill', () => {
   assert.equal(TIER_OTHER_LINE_COLOR, '#737373');
   const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };

@@ -130,7 +130,7 @@ test('fixed list strings', () => {
   assert.deepEqual(BADGES, { top65: '고령 인구 비율 높음', topBasic: '기초수급 비율 높음' });
   assert.deepEqual(BUTTONS, { copyList: '목록 복사', print: '인쇄', copyPlan: '구 점검 계획 문안 복사' });
   const item = { id: id(1), title: '통일로85길 일원 (갈현동)', tierLabel: '최우선', rank: 1, n_p4: 3 };
-  assert.equal(zoneItemText(item), '통일로85길 일원 (갈현동) · 최우선 · 반지하 주택 3곳');
+  assert.equal(zoneItemText(item), '통일로85길 일원 (갈현동) · 최우선 · 구 내 1위 · 반지하 주택 3곳');
   assert.equal(printItemText(item), '통일로85길 일원 (갈현동) · 최우선 · 구 내 1위 · 반지하 주택 3곳');
   assert.equal(scopeLine({ guName: '은평구', budgetLabel: '최우선까지', nCells: 43, nP4: 1234 }),
     '은평구 점검 범위 최우선까지: 43개 구역 · 반지하 주택 1,234곳(필지 기준)');

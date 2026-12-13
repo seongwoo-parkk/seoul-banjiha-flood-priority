@@ -47,7 +47,7 @@ export const NO_DATA_COLOR = '#969696';
 //   모든 구역에 경계선을 긋고 범례에 단계 이름을 적어 보완한다.
 export const TIER_COLORS = Object.freeze({ t1: '#084594', t2: '#2171b5', t3: '#6baed6' });
 export const TIER_OTHER_COLOR = '#d9d9d9';
-// 그 외 칸 테두리(map.CELL_OTHER_LINE, 1px). ColorBrewer Greys #737373. 흑백 배경지도(main.css)의 회색 건물·숲과 그 외 채움이 비슷해
+// 그 외 칸 테두리(map.CELL_OTHER_LINE, 1px). ColorBrewer Greys #737373. 옅은 배경지도(main.css, 화면 v3 당시 흑백)의 회색 건물·숲과 그 외 채움이 비슷해
 // ④처럼 칸이 큰 지도에서 그 외 칸이 바탕에 묻혔다(화면 v3 시각 검토 Important 1). 채움 #d9d9d9 대비 3.36:1, 흰 바탕 대비 4.74:1
 // (validate_palette.js contrast(), 2026-12-07). 단계 칸(파랑)에는 달지 않고, 강우 분포 보기에서도 뺀다(view_scenario.rainStyle).
 export const TIER_OTHER_LINE_COLOR = '#737373';

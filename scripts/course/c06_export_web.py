@@ -1,8 +1,9 @@
-"""c06: 웹 데이터 계약 v1.2 내보내기(web/data/의 작성자, D16. 예외 생성물 둘: rain_rate.json = c14, kma_grids.json = c15).
+"""c06: 웹 데이터 계약 v1.3 내보내기(web/data/의 작성자, D16. 예외 생성물 둘: rain_rate.json = c14, kma_grids.json = c15).
 
 usage: py scripts\\course\\c06_export_web.py [--out web\\data] [--synthetic]
 
-- c11(reports/course/web/cell_info.csv)을 먼저 실행한다. cell_info/{gu}.json은 이 표에서 만든다.
+- c11(reports/course/web/cell_info.csv)과 c17(reports/course/web/cell_why.csv)을 먼저 실행한다. cell_info/{gu}.json은 이 두 표에서
+  만든다(구역 조건 몫 why = 계약 1.3, 파일별 contract 값은 export.contract_for).
 - export.write_all이 계약 파일 전부와 web/assets/fig/*.png(FIGURES에 있는 그림만)를 쓴다. 쓰기 전에 순위 일치
   (Review Focus 1), 기록 가림 범위 검사(판정 R49·R54(a)), 계약 크기 예산(export.budget_problems)을 메모리에서 보고,
   하나라도 걸리면 아무것도 쓰지 않고 멈춘다.
@@ -51,7 +52,8 @@ print(f"cells 파일 {len(cell_sizes)}개, 최대 {max(cell_sizes):,} 바이트(
       f"칸 P4 5곳 이상 {info['cells']['n_ge5']:,}개 중 표시 {info['cells']['n_shown']:,}개, 구 최대 {info['cells']['max_per_gu']}개")
 ci = info["cell_info"]
 print(f"cell_info 파일 {len(info_sizes)}개, 최대 {max(info_sizes):,} 바이트(파일당 예산 {export.CELL_INFO_FILE_BUDGET:,}); "
-      f"칸 {ci['n_cells']:,}개 중 도로명 {ci['n_road']:,}, 법정동만 {ci['n_bjd_only']:,}, 둘 다 없음 {ci['n_none']:,}")
+      f"칸 {ci['n_cells']:,}개 중 도로명 {ci['n_road']:,}, 법정동만 {ci['n_bjd_only']:,}, 둘 다 없음 {ci['n_none']:,}, "
+      f"조건 몫 why {ci['n_why']:,}")
 
 print("기록 가림(사건별): 동 '1–4'·'가림', 구 '1–4'·'가림', 서울 가림 여부, R49 추가 가림")
 for w, s in info["records"].items():
@@ -76,7 +78,7 @@ data.write_run_log_with_panel(
             *sorted(rep("e4").glob("*.csv")), rep("e5", "dong_indicators.csv"),
             *(p for p in (rep("e5", "validity.csv"),) if p.exists()),
             *sorted(rep("e6").glob("*.csv")), *(p for p in (rep("e6", "moran.json"),) if p.exists()),
-            rep("web", "cell_info.csv"),
+            rep("web", "cell_info.csv"), rep("web", "cell_why.csv"),
             *sorted(rep("fig", n) for n in export.FIGURES if rep("fig", n).exists()),
             raw("admdong", "HangJeongDong_ver20220701.geojson")],
     extra={

@@ -2,6 +2,7 @@
 // 배경지도 설정은 basemap.js 한 곳에 있다. 타일이 실패하면 경계만 보이는 것이 기본 동작이다(D14, Review Focus 5).
 import { BASEMAP, SEOUL_BOUNDS } from './basemap.js';
 import { cellBounds, outlineSegments } from './geo.js';
+import { coneSvg } from './street.js';
 import { DONG_LINE_COLOR, GU_LINE_COLOR, STORM_LINE_COLOR, PRIO_LINE_COLOR, HALO_LINE_COLOR, TIER_OTHER_LINE_COLOR, SELECTED_LINE_COLOR } from './colors.js';
 
 export const CENTER = [37.5665, 126.978]; // 서울시청(가상 호우 기본 중심의 대체값으로도 쓴다)
@@ -15,7 +16,7 @@ const DONG_LINE = { color: DONG_LINE_COLOR, weight: 1, opacity: 1, fill: false }
 const GU_LINE = { color: GU_LINE_COLOR, weight: 2.5, opacity: 1, fill: false };
 const CELL_BASE = { color: DONG_LINE_COLOR, weight: 0.5, opacity: 1, fillOpacity: 0.85 };
 const STORM_LINE = { color: STORM_LINE_COLOR, weight: 2, dashArray: '6 4', fill: false };
-// 그 외 칸 테두리(화면 v3 수정 1회차): 칸 기본 선(CELL_BASE 0.5px #666) 대신 1px 진회색. 흑백 배경지도 위에서 그 외 칸이 바탕에
+// 그 외 칸 테두리(화면 v3 수정 1회차): 칸 기본 선(CELL_BASE 0.5px #666) 대신 1px 진회색. 옅은 배경지도 위에서 그 외 칸이 바탕에
 // 묻히지 않게 한다. view_scenario.tierStyle이 그 외 칸 스타일의 line으로 주고 tierCellLayer가 칸 기본 선 위에 덮어쓴다
 export const CELL_OTHER_LINE = Object.freeze({ color: TIER_OTHER_LINE_COLOR, weight: 1 });
 
@@ -170,6 +171,34 @@ export function stormHandle(m, storm, onMove) {
     remove() {
       marker.remove();
       circle.remove();
+    },
+  };
+}
+
+/**
+ * 로드뷰 미니 창(roadview.js, 로드뷰 Task 5b)의 지도 표지: 촬영 위치 점(.rv-pos) + 로드뷰가 바라보는 방향 부채꼴(street.coneSvg, 0° = 북).
+ * 40×40 div 표지의 가운데가 촬영 위치다. 클릭·키보드가 없다(아래 칸이 클릭을 받는다). 색은 main.css .rv-marker(주황 = 연 구역 테두리 색).
+ * set(ll, pan)은 처음이면 표지를 만들고, 그 뒤에는 자리를 옮기고 부채꼴만 다시 그린다. remove()는 표지를 지운다(없으면 아무것도 하지 않는다)
+ * @param {object} m Leaflet 지도
+ * @returns {{set: (ll: number[], pan: number) => void, remove: () => void}}
+ */
+export function roadviewMarker(m) {
+  let mk = null;
+  const html = (pan) => `<span class="rv-pos"></span>${coneSvg(pan)}`;
+  return {
+    set(ll, pan) {
+      if (!mk) {
+        const icon = L.divIcon({ className: 'rv-marker', html: html(pan), iconSize: [40, 40], iconAnchor: [20, 20] });
+        mk = L.marker(ll, { icon, interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(m);
+        return;
+      }
+      mk.setLatLng(ll);
+      const el = mk.getElement?.();
+      if (el) el.innerHTML = html(pan);
+    },
+    remove() {
+      mk?.remove();
+      mk = null;
     },
   };
 }

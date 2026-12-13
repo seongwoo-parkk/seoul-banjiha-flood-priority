@@ -9,13 +9,14 @@ import { readFileSync } from 'node:fs';
 import {
   PLACEHOLDER as VE_PLACEHOLDER, claimText, scopeLabel, moranNote, s7Html, s8Html, s5Html, s9Html, s6Html, initEvidence, EVIDENCE_SECTIONS,
   pivotCapture, rainRatioText, s9AggTable, S5_TABLE_COUNT, LIMITS, IMPLICATIONS, S9_LINKS,
-  S7_LIMITS, S7_LQ, S7_KEYS, S8_LIMITS, S8_MAUP, S8_LISA, S8_KEYS, S8_TECH, TIER_CARD, CRS_TEXT,
+  S7_LIMITS, S7_LQ, S7_KEYS, S8_LIMITS, S8_MAUP, S8_LISA, S8_KEYS, S8_TECH, TIER_CARD, CRS_TEXT, S8_RESID_MEAN, S8_LISA_MEAN,
   S5_LIMITS, S5_KEYS, S5_DESIGN_ITEMS, S5_EVENT_ITEMS, S5_L1, S5_GRID, S5_H2024, S5_HIST, claimMatrix, matrixCell,
   s7ClaimLine, S9_LIMITS, S9_DONG, S9_MEANING, PIVOT_READ, sentences, S5_TERMS, FIG_GUIDE, FIG_BLUE_DIFF,
-  isSlideLine, slide, validityMean, maupMean, classCounts, matrixMean, captureMean, shapMean, repeatMean, ratioMean, invarianceMean,
+  isSlideLine, isFormalLine, slide, validityMean, maupMean, classCounts, matrixMean, captureMean, shapMean, repeatMean, ratioMean, invarianceMean,
   S7_VARS, S7_VARS_LEAD, S7_VARS_LIMITS, parcelMean, S9_CELL, formulaHtml, cardCommon,
-  rainRateTable, rainRateRead, rainRateMean, rainRateLimits, S9_FORECAST,
+  rainRateTable, rainRateRead, rainRateMean, rainRateLimits, S9_FORECAST, S7_FLOW_READ,
 } from '../../web/js/view_evidence.js';
+import { flowHtml } from '../../web/js/flow.js';
 import { esc } from '../../web/js/tablehtml.js';
 import { ratePctMax, actionLevel, FORECAST_PARTS } from '../../web/js/forecast.js';
 import { parsePcp, PARTS } from '../../functions/_lib/kma.js';
@@ -71,6 +72,20 @@ const shortFormLeft = (h) => [...visibleLines(h), ...shownBits(h), ...tableBits(
 test('isSlideLine: no final period, not ending in 다 or 요', () => {
   for (const t of ['높음', '구별 안 됨 (Z 0.37, p 0.3568)', '문헌·자료 근거 없이 정한 값(목록은 README)', '15곳']) assert.ok(isSlideLine(t), t);
   for (const t of ['높습니다.', '높습니다', '낫다', '낫다)', '보세요', '값이다.', '끝.', '', '   ']) assert.ok(!isSlideLine(t), t);
+});
+
+// 문체 공용 검사(설명 계획 Global Constraints): isSlideLine이고 "?" 없음, 줄과 가운뎃점(·) 구절 끝이 나·까·죠·요·해요·거예요가 아님.
+// 새 화면 문구 시험(Task 2·3·4·6·6b)이 함께 쓴다
+test('isFormalLine: slide style, no question mark, no line or · phrase ending in 나·까·죠·요·해요·거예요', () => {
+  for (const t of ['앞선 구역 반지하 주택 누적 2.1%', '3 / 412 · 앞선 구역 반지하 주택 누적 2.1% → 5% 미만 = 최우선', '높음',
+    '반지하 주택 12곳(필지 기준) · 해당 건물 전체 48세대(반지하 세대 수 자료 없음)', '기록과의 연관, 원인 아님 · 침수 확률 아님']) {
+    assert.ok(isFormalLine(t), t);
+  }
+  for (const t of ['무엇을 돕나', '누구를 위해요', '맞나?', '몇 곳? 12곳', '어디일까', '쉽죠', '확인해요', '높아질 거예요',
+    '무엇을 돕나 · 대상자', '대상자 · 누구를 위해요', '누적 2.1% · 맞나 · 우선',
+    '높습니다.', '낫다', '보세요', '', '   ', null]) {
+    assert.ok(!isFormalLine(t), String(t));
+  }
 });
 
 test('every fixed line of the presentation tab is slide style', () => {
@@ -244,6 +259,14 @@ test('⑤-5 curve grid does not overflow a 320px screen (column minimum capped a
   // 최종 검토 B7: 한글 낱말 가운데에서 줄을 바꾸지 않는다(쪽 전체, 낱말이 줄보다 길 때만 그 안에서). 표 칸은 숫자를 자르지 않게 줄바꿈 없음 그대로
   assert.match(css, /\nbody \{[^}]*word-break: keep-all;[^}]*overflow-wrap: anywhere;[^}]*\}/);
   assert.match(css, /\.ev th, \.ev td \{[^}]*white-space: nowrap;/);
+});
+
+// 최종 감사(12-13) design-3: ④-3·④-4 그림 열은 최대 900px(.ev-fig img 상한과 같음), 표 열은 최소 280px. 900px 이하 한 열 규칙은 그대로
+test('④-3·④-4 figure–table pair: figure column up to 900px, table column at least 280px, one column at 900px or narrower', () => {
+  const css = readFileSync(new URL('../../web/css/main.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.ev-pair \{ display: grid; grid-template-columns: minmax\(0, 900px\) minmax\(280px, 1fr\); gap: 12px 24px; align-items: start; \}/);
+  assert.match(css, /\.ev-fig img \{[^}]*max-width: 900px;/);
+  assert.match(css, /\.s3-grid, \.card-grid, \.s1-maps, \.s2-grid, \.ev-pair \{ grid-template-columns: minmax\(0, 1fr\); \}/);
 });
 
 test('fixed lines keep the checked facts', () => {
@@ -463,14 +486,14 @@ test('s7Html: limit box first, then key, FLQ, cards, validity, dong claims, the 
   const docs = realS7();
   const h = s7Html(docs, readData('indicators.json'));
   assert.ok(h.startsWith(LIMIT_START));
-  assert.equal(count(h, '<article class="slide'), 8); // 화면 v3 Task 8: 마지막 상자 = ③-6 변수 선정 근거
+  assert.equal(count(h, '<article class="slide'), 9); // 화면 v3 Task 8: ③-6 변수 선정 근거, 설명 Task 4: 마지막 상자 = ③-7 산정 흐름도
   assert.equal(count(h, 'data-ev="s7"'), 1);
   assert.equal(count(h, 'data-ev='), 1);
   assert.equal(count(h, 'data-card="'), 8);
   const at = [S7_LIMITS[0], 'class="slide slide-key"', S7_KEYS[2], S7_LQ[0], 'data-card="flq_gu"', `data-card="${TIER_CARD.id}"`,
     'data-ev="s7"', validityMean(tableOf('e5', 'indicator_validity'))[0], s7ClaimLine(docs.e1, 'dong_a_random'),
     s7ClaimLine(docs.e1, 'dong_b_random'), '동 단위: 실제 강우를 넣을 때만 무작위보다 많이 찾음', 'assets/fig/e5_flq60.png',
-    '<h2>변수 선정 근거</h2>'].map((s) => pos(h, s));
+    '<h2>변수 선정 근거</h2>', '<h2>점검 순위 산정 방법</h2>'].map((s) => pos(h, s));
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   assert.equal(s7ClaimLine(docs.e1, 'dong_a_random'), '동 · 구 전체 60mm 균일 · 무작위 대비: 구별되지 않음 (Z 0.37, p 0.3568)');
@@ -482,15 +505,21 @@ test('s7Html: limit box first, then key, FLQ, cards, validity, dong claims, the 
   assert.ok(tier.indexOf(esc(TIER_CARD.interpretation)) < tier.indexOf('<summary>시점·출처</summary>'));
   assert.ok(tier.indexOf('<summary>시점·출처</summary>') < tier.indexOf(esc(TIER_CARD.time)));
   assert.ok(!h.includes(PLACEHOLDER));
+  // 최종 감사(12-13) grading-4: ③-2 보는 법에 공간 단위 줄, outcome-2: 의미에 카드별 쓰임 줄.
+  // ③-2 상자 안에 지표 카드(<article class="ind-card">)가 있어 boxWith('<article ' 기준)로는 해설이 잘린다 → 상자 단위로 자른다
+  const box32 = h.split('<article class="slide').find((a) => a.includes('data-slide="③-2"')) ?? '';
+  assert.ok(box32.includes('공간 단위: 앞 7장 = 행정동, 마지막 장 = 100m 구역'));
+  assert.ok(guideOf(box32, '의미').some((t) => t.startsWith('나머지 카드의 쓰임: 반지하 주거 필지 수 = 구역 카드·동 목록')));
 });
 
 // 화면 v3 Task 8(설계 6.8): ③ 마지막 상자 = 변수 선정 근거. 모형 변수 7개마다 고른 이유(설계 기록 그대로: decisions D5·D7·D16·D17·D18,
-// 과제 설계안 v3 E2·v4 표 21행), 한계 2줄은 펼쳐 둔다. 출처는 ⑧ 참고문헌 링크(FABDEM = Hawker et al. 2022, 경사 = Horn 1981)만
-test('s7Html: the last box gives why each of the 7 model variables was chosen, two unfolded limit lines and ⑧ source links', () => {
+// 과제 설계안 v3 E2·v4 표 21행), 한계 2줄은 펼쳐 둔다. 출처는 ⑧ 참고문헌 링크(FABDEM = Hawker et al. 2022, 경사 = Horn 1981)만.
+// 설명 Task 4부터 ③-6은 끝에서 둘째 상자다(마지막 = ③-7 산정 흐름도)
+test('s7Html: the ③-6 box gives why each of the 7 model variables was chosen, two unfolded limit lines and ⑧ source links', () => {
   const h = s7Html(realS7(), readData('indicators.json'));
   const boxes = h.split('<article class="slide').slice(1); // 지표 카드(<article class="ind-card">)는 상자가 아니다
-  assert.equal(boxes.length, 8);
-  const last = boxes.at(-1);
+  assert.equal(boxes.length, 9);
+  const last = boxes.at(-2);
   assert.ok(last.includes('data-slide="③-6"') && last.includes('<h2>변수 선정 근거</h2>'));
   assert.ok(!last.includes('data-ev=')); // evidence 표가 아니다(smoke #s7 표 수 1 유지)
   // 최종 검토 C11: 흔적 거리 변수 이름 = "2010·2011년 침수흔적 거리"(화면 어디서나 같은 이름)
@@ -535,6 +564,37 @@ test('s7Html: the last box gives why each of the 7 model variables was chosen, t
   assert.ok(s7Html({}, undefined).includes('<h2>변수 선정 근거</h2>'));
 });
 
+// 설명 Task 4(설계 5.3, 계획 우선): ③-6 다음 ③-7 점검 순위 산정 흐름도(flow.js, 담당자 탭 접힌 상자 #s3-how와 같은 단계, 표지만 s7-).
+// ③-1–③-6 번호는 그대로. evidence 표가 아니다(smoke #s7 표 수 1 유지). ⑤-7(AI 모형 해석)은 상자로 가는 같은 창 링크
+test('s7Html: ③-7 ranking-method flow comes right after ③-6, numbers ③-1–③-6 unchanged', () => {
+  const h = s7Html(realS7(), readData('indicators.json'));
+  assert.deepEqual([...h.matchAll(/data-slide="(③-\d+)"/g)].map((m) => m[1]), ['③-1', '③-2', '③-3', '③-4', '③-5', '③-6', '③-7']);
+  const box = boxWith(h, 'data-slide="③-7"');
+  assert.match(box, /^class="slide slide-wide" data-slide="③-7"><header class="slide-head"><span class="slide-no">③-7<\/span><h2>점검 순위 산정 방법<\/h2>/);
+  assert.ok(h.split('<article class="slide').at(-1).startsWith(' slide-wide" data-slide="③-7"')); // 마지막 상자
+  assert.ok(box.includes(`<div class="slide-body">${flowHtml('s7')}`)); // 본문 맨 앞 = 흐름도
+  assert.equal(count(h, 'data-flow-step="s7-'), 6);
+  assert.equal(count(h, 'data-flow-step="s3-'), 0);
+  assert.ok(!box.includes('data-ev='));
+  assert.equal(count(h, 'data-ev="s7"'), 1);
+  // 보는 법 줄(S7_FLOW_READ), 관련 상자 줄: ③-6은 바로 위 상자(같은 절이라 글자로), ⑤-7은 그 상자로 가는 링크(main.js data-goto-slide)
+  assert.deepEqual(guideOf(box, '보는 법'), S7_FLOW_READ.map(esc));
+  assert.ok(S7_FLOW_READ.length >= 1);
+  assert.deepEqual([...box.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]),
+    ['<a href="#s5" data-goto="s5" data-goto-slide="⑤-7">⑤-7 AI 모형 해석</a>']);
+  assert.ok(boxWith(s5Html(realS5()), 'data-slide="⑤-7"').includes('<h2>AI 모형 해석</h2>')); // 링크 이름 = 실제 상자 제목
+  assert.ok(unfolded(box).includes('③-6 변수 선정 근거'));
+  // 펼친 글자 모두 명사형 개조식(isFormalLine), 내부 용어 없음
+  const shown = [...S7_FLOW_READ, ...visibleLines(box), ...shownBits(box)];
+  assert.ok(shown.length >= 6 + 7);
+  for (const t of shown) {
+    assert.ok(isFormalLine(t), t);
+    assert.doesNotMatch(t, INTERNAL_RE, t);
+  }
+  // 자료가 없어도 고정 상자로 그린다
+  assert.equal(count(s7Html({}, undefined), 'data-flow-step="s7-'), 6);
+});
+
 // Task 6 재검토(Important, 범위 밖 지적): ④ 핵심 MAUP 줄은 노트북 02 출력 그대로 한정한다. 원 포착률은 18개 비교 모두 100m 구역이 높지만
 // 실제 기록 기준 상한도 100m 구역이 높아 무작위 보정 상한 대비로는 11/18(섞임) → 어느 단위가 낫다고 단정하지 않는다(수업 대응 R4 우수 행과 같은 뜻)
 test('④ MAUP key line and implication 2 keep the notebook 02 qualifier (raw 18/18, ceiling-adjusted 11/18, mixed)', () => {
@@ -569,6 +629,28 @@ test('s8Html: limit, key, technique, MAUP, residual and LISA boxes with four evi
   assert.ok(h.includes('예보 9개 구 합계(기록 가중, 계산에 든 구 8개)'));
   assert.ok(!/섬 \d+개/.test(h));
   assert.ok(!h.includes(PLACEHOLDER));
+});
+
+test('④-3·④-4 interpretation lines match the grade tables', () => {
+  const e6 = readData('evidence/e6.json');
+  const rows = (id) => e6.tables.find((t) => t.id === id).rows;
+  const of = (id, cls) => rows(id).filter((r) => r.class === cls);
+  const under = of('resid_class', '과소 예측'); const over = of('resid_class', '과대 예측'); const hh = of('lisa_resid', '높음-높음');
+  assert.deepEqual([under.length, under.filter((r) => r.gu === '은평구').length, over.length, over.filter((r) => r.gu === '은평구').length], [15, 8, 9, 4]);
+  assert.deepEqual(hh.map((r) => `${r.gu} ${r.dong}`), ['은평구 응암1동', '은평구 응암2동', '은평구 신사1동', '은평구 신사2동', '은평구 증산동', '서대문구 북가좌2동']);
+  assert.ok(hh.every((r) => under.some((u) => u.gu === r.gu && u.dong === r.dong)));
+  assert.ok(e6.note.includes('p 0.062'));
+  const h = s8Html({ e6 });
+  for (const t of [...S8_RESID_MEAN, S8_LISA_MEAN]) { assert.ok(isFormalLine(t), t); assert.ok(h.includes(`<li>${esc(t)}</li>`), t); }
+  assert.ok(!s8Html({}).includes(S8_LISA_MEAN));
+});
+
+// 최종 감사(12-13) outcome-4: ④ 핵심 Moran 줄에 통계량·순열 p·대상 동 수(e6 주석과 같은 값). "(Moran's I)" 바로 뒤에 수치를 붙이지 않는다(위 순서 시험)
+test('④ key Moran line carries the statistic, permutation p and the dong count of the e6 note', () => {
+  const note = readData('evidence/e6.json').note;
+  assert.ok(note.includes("Moran's I 0.084(순열 999회 p 0.062)") && note.includes('동 49개(섬 2개 제외)'));
+  assert.ok(S8_LISA.includes('통계량 0.084 · 순열 999회 p 0.062 · 대상 49개 동(이웃 없는 동 2개 제외)'));
+  assert.ok(!S8_LISA.includes("(Moran's I) 0.084"));
 });
 
 test('s5Html: limit, key, terms, design, CV, 2025 matrix, capture, curves, history, SHAP and repeat boxes; tables and folds kept', () => {
@@ -687,7 +769,12 @@ test('s9 ⑥-4 rain-rate box: one row per bin, masked cells, slide-style lines w
   assert.ok(boxWith(h, 'data-slide="⑥-6"').includes('<h2>담당자 탭에서 보기</h2>'));
   const t = rainRateTable(doc);
   assert.equal(t.id, 'rain_rate');
-  assert.equal(t.title, '시간당 최대 강우 구간별 반지하 주택 침수 기록 비율(2020·2022·2023·2024년 학습 자료)');
+  assert.equal(t.title, '시간당 최대 강우 구간별 반지하 주택 침수 기록 비율(2020–2024년 학습 자료)');
+  // 사용자 지시(12-12): 연도는 기간 표기(최소–최대년), 한 해면 그 해, 없으면 연도 없이
+  const titleOf = (years) => rainRateTable({ ...doc, years }).title;
+  assert.equal(titleOf([2023, 2020]), '시간당 최대 강우 구간별 반지하 주택 침수 기록 비율(2020–2023년 학습 자료)');
+  assert.equal(titleOf([2022]), '시간당 최대 강우 구간별 반지하 주택 침수 기록 비율(2022년 학습 자료)');
+  assert.equal(titleOf([]), '시간당 최대 강우 구간별 반지하 주택 침수 기록 비율(학습 자료)');
   assert.deepEqual(t.columns.map((c) => c.label), ['시간당 최대 강우', '반지하 주택 수(호우별)', '기록 수', '기록 비율(%)', '2022년 비중(%)']);
   assert.deepEqual(t.rows.map((r) => r.bin), ['20mm 미만', '20–30mm', '30–40mm', '40–50mm', '50–60mm', '60–80mm', '80mm 이상']);
   const table = box.slice(box.indexOf('<table'), box.indexOf('</table>'));

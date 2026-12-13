@@ -34,13 +34,18 @@ const SPEC_TERMS = ['P4', '상대 위험', '실황', '점검량', '기록 창', 
 const MORE_TERMS = ['칸', '필지 수', '가림', '최대 60분', '동 카드', '우선 구역', '평균 대비'];
 const TERMS = [...SPEC_TERMS, ...MORE_TERMS];
 // 기존 화면 모듈은 모두 본다. 발표용 분석 절을 그리는 view_evidence.js(F8)는 분석 용어(FLQ·입지 민감도·시나리오)를 써야 해서 넣지 않는다
-const SCREEN_JS = ['js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/view_story.js', 'js/map.js', 'js/main.js'];
+// 구역 카드 색 근거(why.js, 설명 Task 3)도 담당자 탭 화면 모듈이다
+const SCREEN_JS = ['js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/view_story.js', 'js/map.js', 'js/main.js', 'js/why.js'];
 // 담당자 탭 금지어(Global Constraints, F16 브리프). 예외(고정 문구 "침수 확률 아님", 건축물 값 꼬리표 "구역 평균")를 지운 뒤
-// 낱말 목록과 정규식을 본다. 검사 대상은 담당자 탭 화면 모듈·문안 모듈의 문자열 상수와 index.html #s3·#s4 마크업이다
+// 낱말 목록과 정규식을 본다. 검사 대상은 담당자 탭 화면 모듈·문안 모듈의 문자열 상수와 index.html #s3·#s4 마크업이다.
+// 설명 계획(2026-12-12)이 정한 색 근거 구절 넷은 글자 그대로만 예외다(낱말 "구 평균" 단독은 여전히 걸린다):
+// ×1 정의(흐름도 5단계·카드 머리·문안), 카드 곱 줄 끝 둘(강우 미적용·적용, Ruling 18), 양의 몫이 없을 때 요약
 const OFFICIAL_FORBIDDEN = ['점수', '구 평균', '서울 평균', '배수', '위험도', '상대 위험', '확률', '모형값', '조건 유사도', '영향도'];
 const OFFICIAL_FORBIDDEN_RE = /평균의 [\d.]+배/g;
-const OFFICIAL_EXCEPTIONS = ['침수 확률 아님', '구역 평균'];
-const OFFICIAL_JS = ['js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/report.js'];
+const OFFICIAL_EXCEPTIONS = ['침수 확률 아님', '구역 평균', '×1 = 조건 몫이 모두 구 평균인 경우', '조건 몫이 모두 구 평균인 경우 대비 이 구역 값',
+  '조건·강우 몫이 모두 구 평균인 경우 대비 이 구역 값', '모든 조건이 구 평균 조건 이하'];
+// 흐름도(flow.js, 담당자 탭 접힌 상자 #s3-how에도 보인다)와 색 근거(why.js)도 같은 금지어 목록으로 본다(설명 Task 4 검토 이월)
+const OFFICIAL_JS = ['js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/report.js', 'js/flow.js', 'js/why.js'];
 const OFFICIAL_SECTIONS = ['s3', 's4'];
 /** 담당자 탭 금지어 일치 목록(예외를 지운 뒤). 빈 배열이면 통과. */
 // 정규식은 예외를 지우기 전 글자에 쓴다("구역 평균의 3배"처럼 예외 꼬리표에 붙은 배수 표현도 걸리게)
@@ -310,7 +315,17 @@ test('no developer terms in screen strings of view_*.js, map.js and main.js (com
 });
 
 // 금지어 검사 자체 시험(예제 글자만 쓴다)
-test('officialHits: forbidden words and 평균의 N배 are caught; only the two exceptions are allowed (self-check)', () => {
+test('officialHits: forbidden words and 평균의 N배 are caught; only the listed exceptions are allowed (self-check)', () => {
+  // 색 근거 구절 넷은 글자 그대로만 지운다: 같은 낱말의 다른 꼴은 걸린다
+  assert.deepEqual(officialHits('×1 = 조건 몫이 모두 구 평균인 경우'), []);
+  assert.deepEqual(officialHits('모두 곱하면 ×2.1 = 조건 몫이 모두 구 평균인 경우 대비 이 구역 값'), []);
+  assert.deepEqual(officialHits('모든 조건이 구 평균 조건 이하'), []);
+  assert.deepEqual(officialHits('모두 곱하면 ×2.8 = 조건·강우 몫이 모두 구 평균인 경우 대비 이 구역 값'), []);
+  assert.deepEqual(officialHits('조건·강우 몫이 모두 구 평균인 경우'), ['구 평균']);
+  assert.deepEqual(officialHits('조건 몫이 모두 구 평균인 경우'), ['구 평균']);
+  assert.deepEqual(officialHits('구 평균 조건 대비 이 구역 값'), ['구 평균']);
+  assert.deepEqual(officialHits('×1 = 구 평균'), ['구 평균']);
+  assert.equal(OFFICIAL_EXCEPTIONS.length, 6);
   assert.deepEqual(officialHits('구 평균의 1.9배'), ['구 평균', '평균의 1.9배']);
   assert.deepEqual(officialHits('서울 평균의 2배 · 위험도 · 점수'), ['점수', '서울 평균', '위험도', '평균의 2배']);
   assert.deepEqual(officialHits('침수 확률'), ['확률']);
@@ -338,6 +353,8 @@ test('no official-tab forbidden words: string constants of view_scenario/list/pa
   assert.ok(jsStrings(read('js/view_panel.js')).some((s) => s.includes('침수 확률 아님')));
   assert.ok(jsStrings(read('js/view_dong.js')).some((s) => s.includes('과거 침수 기록')));
   assert.ok(jsStrings(read('js/report.js')).includes(RANK_BASIS));
+  assert.ok(jsStrings(read('js/flow.js')).some((s) => s.includes('×1 = 조건 몫이 모두 구 평균인 경우')));
+  assert.ok(jsStrings(read('js/why.js')).some((s) => s.includes('조건끼리 영향이 섞인 몫 포함')));
   assert.ok(sections.s3.includes('id="zone-panel"') && sections.s4.includes('id="s4-empty"'));
 });
 
@@ -502,12 +519,14 @@ function screenTexts() {
     s10: refsHtml().replace(/<li data-ref="[^"]+">[\s\S]*?<\/li>/g, ''),
     s11: courseHtml().replace(/(<a [^>]*target="_blank"[^>]*>)[^<]*(<\/a>)/g, '$1$2'),
   };
-  // 수업 대응의 과제 기준 칸(과제 안내 원문 요약)은 따로 표시한다(G5 표준 약어 규칙의 예외: 과제 안내의 기법 이름 그대로)
-  const criteria = [...builders.s11.matchAll(/<td class="col-criterion"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => decodeHtml(m[1]));
-  builders.s11 = builders.s11.replace(/<td class="col-criterion"[^>]*>[\s\S]*?<\/td>/g, '');
+  // 수업 대응의 과제 원문 줄(과제 안내 문장, 설명 Task 6 B안: 요구사항 칸 아래 작은 회색 줄)은 따로 표시한다(G5 표준 약어 규칙의 예외: 과제 안내의 기법 이름 그대로)
+  const criteria = [...builders.s11.matchAll(/<p class="course-orig">([\s\S]*?)<\/p>/g)].map((m) => decodeHtml(m[1]));
+  assert.ok(criteria.length > 30, String(criteria.length)); // 원문 줄을 실제로 찾았다(표지 이름이 바뀌면 예외가 조용히 넓어지지 않게)
+  builders.s11 = builders.s11.replace(/<p class="course-orig">[\s\S]*?<\/p>/g, '');
   const out = criteria.map((text) => ({ where: 's11-criterion', text }));
   for (const t of [...htmlLines(body), ...attrTexts(body)]) out.push({ where: 'index.html', text: t });
-  for (const f of ['js/view_story.js', 'js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/report.js', 'js/map.js', 'js/main.js']) {
+  for (const f of ['js/view_story.js', 'js/view_scenario.js', 'js/view_list.js', 'js/view_panel.js', 'js/view_dong.js', 'js/report.js', 'js/map.js', 'js/main.js',
+    'js/why.js']) {
     for (const t of jsStrings(read(f))) out.push({ where: f, text: t });
   }
   for (const [id, h] of Object.entries(builders)) for (const t of [...htmlLines(h), ...attrTexts(h)]) out.push({ where: id, text: t });

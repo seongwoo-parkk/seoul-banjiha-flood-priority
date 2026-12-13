@@ -38,7 +38,9 @@ import { PRIORITY_NOTICE } from './report.js';
 import { initList, throwLater } from './view_list.js';
 import { initPanel } from './view_panel.js';
 import { TIER_COLORS, TIER_OTHER_COLOR, NO_DATA_COLOR, RAIN_BREAKS, RAIN_COLORS, rainColor, DONG_LINE_COLOR, GU_LINE_COLOR } from './colors.js';
-import { CENTER, createMap, dongOutline, guOutline, stormHandle, tierCellLayer, selectedCellLayer, DOUBLE_LINE, PARTIAL_DASH, SCOPE_LINE, CELL_OTHER_LINE } from './map.js';
+import { CENTER, createMap, dongOutline, guOutline, stormHandle, tierCellLayer, selectedCellLayer, roadviewMarker, DOUBLE_LINE, PARTIAL_DASH, SCOPE_LINE,
+  CELL_OTHER_LINE } from './map.js';
+import { initRoadview, rvBottom } from './roadview.js';
 import { LL_DIGITS, toHash } from './state.js';
 import { inFeatures, inPolygon, cellsBounds, cellBounds } from './geo.js';
 
@@ -53,7 +55,7 @@ export const USAGE_LINES = Object.freeze([
 ]);
 export const FIXED_NOTICES = Object.freeze([
   PRIORITY_NOTICE,
-  '점검 순위는 지형·건축물 조건과 2010·2011년 침수흔적 거리로 결정(강우 시나리오 적용 시 제외)',
+  '점검 순위는 지형·건축물 조건과 2010·2011년 침수흔적 거리로 결정(강우 시나리오 적용 시 구역별 강우도 반영)',
   '순위 밖 구역도 침수 가능',
 ]);
 export const LEGEND_CAPTION = '점검 순위 (구 내, 100m 구역)';
@@ -238,7 +240,7 @@ export function scenarioTag(rain) {
 /**
  * 칸 하나의 지도 스타일. 색은 단계로 고정(최우선이 가장 진함, 그 외는 연한 회색)이고, 점검 범위 안이면 border: true
  * (map.tierCellLayer가 굵은 이중선 테두리를 칸 위 겹층으로 그린다). 그 외 칸은 line: map.CELL_OTHER_LINE(1px 진회색 칸 선)을 더해
- * 흑백 배경지도 위에서도 칸이 보이게 한다(화면 v3 수정 1회차). 모르는 단계는 RangeError.
+ * 옅은 배경지도 위에서도 칸이 보이게 한다(화면 v3 수정 1회차). 모르는 단계는 RangeError.
  * @param {string} tier 't1' | 't2' | 't3' | 't0'
  * @param {boolean} isInScope tiers.inScope(tier, budgetPct)
  * @returns {{tier: string, fillColor: string, border: boolean, line?: {color: string, weight: number}}}
@@ -426,7 +428,7 @@ const RATE_CAVEAT = '피해 신청·조사 기록 기준, 침수 확률 아님';
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /**
- * 강도 안내 줄의 본문(예보 Task 6, 수정 1회차 Ruling 19–21). 연도는 자료의 years(rate.years, Ruling 18: "2020·2022·2023·2024년")로 쓴다.
+ * 강도 안내 줄의 본문(예보 Task 6, 수정 1회차 Ruling 19–21). 연도는 자료의 years(rate.years)를 기간 표기("2020–2024년", 사용자 지시 12-12)로 쓴다.
  * - 학습 호우에 그 구간 강우가 없으면(n 0) ⑥-4와 같은 "학습 호우에 이 강우를 겪은 반지하 주택 없음"
  * - 기록 수 "1–4" 칸은 "기록 수 1–4(비율 생략)"
  * - 공개 기록 수(format.isContractRecord의 0 | 5 이상 정수)이고 비율이 숫자인 칸만 비율을 말한다: "… 중 0.074% 침수 기록(80mm 이상 구간 12.6%)
@@ -436,7 +438,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
  * 기록 비율은 forecast.ratePct(1% 미만 유효숫자 2자리), 상한은 forecast.ratePctMax(같은 자릿수로 올림), 2022년 몫은 소수 1자리 %다
  */
 function rateBody(rate) {
-  const years = Array.isArray(rate.years) && rate.years.length ? `${rate.years.join('·')}년 ` : '';
+  const ys = Array.isArray(rate.years) ? rate.years : [];
+  const years = !ys.length ? '' : ys.length === 1 ? `${ys[0]}년 ` : `${Math.min(...ys)}–${Math.max(...ys)}년 `;
   const who = `${years || '학습 자료에서 '}같은 강우를 겪은 반지하 주택 중`;
   const ref = (self) => {
     if (!rate.top || !isNumber(rate.top.rate)) return '';
@@ -712,8 +715,27 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
   $('#s3-print-sub').textContent = SUBHEADER;
   $('#s3-print-notices').replaceChildren(...FIXED_NOTICES.map((t) => el('li', { text: t })));
   $('#s3-print-legend').textContent = `${LEGEND_CAPTION}: ${legendRows().map((r) => r.label).join(' · ')}`;
-  const list = initList(root, ctx, setState, onError);
-  const panel = initPanel(root, ctx, setState, onError, anchorOf, panMap, stormObstacles);
+  // 로드뷰 미니 창(로드뷰 Task 5b, roadview.js): 구역 카드와 같은 구역(넓은 화면만)을 지도 오른쪽 아래 작은 창에 띄운다. 작은 창은 카드의 단단한
+  // 장애물, 크게 보기는 무른 장애물(roadview.obstacles의 soft 표지, 겹치면 창이 카드 위)이고,
+  // 카드가 숨으면(닫기·Esc·구 변경) 함께 닫힌다(panel onHide). 지도·목록에서 구역을 고르면 pick(✕로 닫은 같은 구역을 다시 연다).
+  // 지도 표지(map.roadviewMarker)는 지도를 만든 뒤 처음 쓸 때 만든다. ✕로 닫으면 초점을 카드 제목으로 돌린다
+  let rvMarker = null;
+  const roadview = initRoadview($('#rv-mini'), {
+    marker: {
+      set: (ll, pan) => { if (mv) (rvMarker ??= roadviewMarker(mv.m)).set(ll, pan); },
+      remove: () => rvMarker?.remove(),
+    },
+    anchorOf: (id) => anchorOf(id),
+    panMap: (dx, dy) => panMap(dx, dy),
+    onLayout: () => panel.reposition(),
+    onClosed: () => { if (!$('#zone-panel').hidden) $('#zone-panel-title').focus(); },
+    bottomOf: () => roadviewBottom(),
+  });
+  const list = initList(root, ctx, (patch) => {
+    if (typeof patch?.cell === 'string') roadview.pick(patch.cell);
+    setState(patch);
+  }, onError);
+  const panel = initPanel(root, ctx, setState, onError, anchorOf, panAndAvoid, () => [...stormObstacles(), ...roadview.obstacles()], () => roadview.sync(null));
   const resolver = rainResolver(ctx); // 기상청 예보·예보 가정의 강우 해석(④와 같은 해석기: 같은 구·시나리오면 다시 받지 않는다)
   // 권고 단계 상자의 제안 범위 단추: 점검 범위는 이 단추로만 바뀐다
   $('#s3-action').addEventListener('click', (e) => {
@@ -818,8 +840,12 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     // selGuCode: 지금 그린 구(undefined = 아직 그리지 않음, null = 대상 구를 고르기 전). cellById: 지금 그린 칸(구역 상세 카드 자리, anchorOf).
     // sel: 구역 상세를 연 구역 표시(map.selectedCellLayer)
     mv = { m, dongs, outline, selGu: null, selGuCode: undefined, cellFit: null, cellsFitted: false, layer: null, storm: null, cellById: null, sel: null };
-    // 지도 크기가 바뀌면(창 크기 변경은 Leaflet trackResize, 입력 칸 열고 닫기는 위 invalidateSize) 공개 칸 범위에 다시 맞춘다
-    m.on('resize', () => fitMap(mv));
+    // 지도 크기가 바뀌면(창 크기 변경은 Leaflet trackResize, 입력 칸 열고 닫기는 위 invalidateSize) 공개 칸 범위에 다시 맞춘다.
+    // 맞춤이 범례 배치(띠·지도 아래)를 정한 뒤 로드뷰 창 아래 위치와 사각형(카드 장애물)을 다시 잰다(바뀌었으면 카드를 다시 둔다)
+    m.on('resize', () => {
+      fitMap(mv);
+      roadview.measure();
+    });
     // 열린 구역 상세 카드를 구역 옆에 다시 둔다(화면 v3 Task 4, 수정 1회차 Important 4): 이동·확대·축소가 끝나면 다시 재어 두고(moveend·zoomend),
     // 끌기·던지기 관성 중에는 매 프레임 따라가고(move·zoom), 확대·축소 애니메이션 동안은 감춘다(zoomanim)
     m.on('moveend zoomend', () => panel.reposition());
@@ -832,6 +858,24 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
   // move·moveend가 이어서 나고 카드가 따라간다
   function panMap(dx, dy) {
     if (mv && (dx || dy)) mv.m.panBy([dx, dy], { animate: false });
+  }
+
+  // 로드뷰 창의 CSS bottom(roadview.rvBottom, Step 4 실측 결함 (c)): 지도 안쪽 아래 끝에서 확대·축소 단추 위 끝과 지도 위에 뜬 띠 범례
+  // (legend-strip, position absolute, 내용 있음) 위 끝 중 높은 쪽까지 + 여백. 지도가 숨어 크기가 0이면 null(main.css 기본 120px)
+  function roadviewBottom() {
+    const map = $('#map');
+    if (!(map?.clientHeight > 0)) return null;
+    const mapBottom = map.getBoundingClientRect().top + (map.clientTop ?? 0) + map.clientHeight;
+    const zoom = map.querySelector('.leaflet-control-zoom');
+    const legend = $('#s3-legend');
+    const strip = $('.map-wrap').classList.contains('legend-strip') && legend.children.length > 0 && getComputedStyle(legend).position === 'absolute';
+    return rvBottom({ mapBottom, zoomTop: zoom ? zoom.getBoundingClientRect().top : null, stripTop: strip ? legend.getBoundingClientRect().top : null });
+  }
+
+  // 구역 상세가 지도를 옮긴 뒤(지도 밖 구역을 가운데로) 그 구역이 로드뷰 창(크게 보기면 지도 가운데를 덮는다) 아래면 한 번 더 비킨다
+  function panAndAvoid(dx, dy) {
+    panMap(dx, dy);
+    roadview.avoid();
   }
 
   // 구역 상세 카드를 붙일 구역의 지도 안 화면 좌표(칸 가운데)와 칸 반 폭 r(px, 확대해 칸이 커져도 카드가 칸을 덮지 않게 간격에 더한다).
@@ -852,8 +896,9 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
     return [{ x: p.x - 16, y: p.y - 45, w: 33, h: 49 }];
   }
 
-  // 칸 누르기: 어느 강우 시나리오에서나 구역 상세 패널을 연다
+  // 칸 누르기: 어느 강우 시나리오에서나 구역 상세 패널을 연다(✕로 닫은 로드뷰 창도 같은 구역을 다시 누르면 다시 연다)
   function onCellClick(id) {
+    roadview.pick(id);
     setState({ cell: id });
   }
 
@@ -944,7 +989,16 @@ export function initScenario(root, ctx, setState, onError = throwLater) {
       tag: scenarioTag(rain), cell: state.cell,
       dongHref: (code) => toHash({ ...state, section: 's4', dong: code }), // ④ 동별 현황(구·강우·점검 범위·보기·구역을 이어 간다)
     });
-    panel.render({ gu: state.gu, guName, cells, tiers, cell: state.cell, rain, budget: state.budget });
+    // 색 근거(설명 Task 3, Fable C1): 카드의 강우 몫은 순위에 쓴 바로 그 값(applied.rankRain: 예보 최대 10mm 미만이면 강우 미적용)과
+    // 60mm 표 값으로 센다(표시 강우 rain이 아니다)
+    panel.render({
+      gu: state.gu, guName, cells, tiers, cell: state.cell, rain, budget: state.budget,
+      rankValue: (c) => cellIdx(c, applied.rankRain, levels), baseValue: (c) => cellIdx(c, NONE_RAIN, levels),
+    });
+    // 로드뷰 미니 창(로드뷰 Task 5b): 카드와 같은 구역(지금 구의 공개 구역일 때만, 넓은 화면만). 구역이 없으면 위 panel.render가 카드를 숨기며 닫았다.
+    // 열린 창은 먼저 다시 잰다(지도 색 보기가 바뀌면 띠 범례 높이가 바뀐다)
+    roadview.measure();
+    roadview.sync(sel ?? null);
   }
 
   // 권고 단계 상자와 4–7일 뒤 상자(index.html 오른쪽 칸). 기상청 예보·예보 가정을 적용했을 때만 보인다. 강도 안내 자료(rain_rate.json)가 없으면

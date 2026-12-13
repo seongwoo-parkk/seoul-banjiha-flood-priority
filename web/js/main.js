@@ -6,6 +6,7 @@
 // 절 s1·s2는 view_story.js, s10은 refs.js, s11은 view_course.js(셋 다 상태와 무관해 처음 한 번 그린다), s3은 view_scenario.js, s4는 view_dong.js가 그린다.
 // 분석 절 view_evidence.EVIDENCE_SECTIONS(s7·s8·s5·s9·s6)는 처음 들어갈 때 view_evidence.js가 evidence를 한 번 받아 그린다
 // (ctx.base = 자료 폴더. s6 한계·시사점은 받는 파일 없이 목록만 그린다).
+// 용어 단추(glossary.js, 설명 Task 6b)는 s11(처음 한 번), 분석 절(그린 뒤), 담당자 탭 흐름도 접힌 상자 #s3-how에만 단다.
 // ④는 ③과 같은 상태(구·강우 시나리오·점검 범위)로 같은 단계 계산을 한다(F15. F12 호환 계산 입력은 뺐다).
 // 화면은 setState(patch)로 상태를 바꾼다: 새 해시가 지금과 다르면 해시를 바꾸고(popstate·hashchange → 다시 그리기),
 // 같으면 바로 다시 그린다. 어느 쪽이든 같은 draw를 거친다.
@@ -21,6 +22,7 @@ import { initStory } from './view_story.js';
 import { initEvidence, EVIDENCE_SECTIONS } from './view_evidence.js';
 import { initCourse } from './view_course.js';
 import { initRefs } from './refs.js';
+import { attachTerms, setTermLinks } from './glossary.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -82,8 +84,12 @@ function createShell(ctx, setState) {
   initRefs(byId('s10'));
   // 수업 대응(s11): 고정 문장 표. 위치 링크는 아래 render의 data-goto 처리가 지금 상태의 해시로 고쳐 쓴다
   initCourse(byId('s11'));
+  // 용어 단추(설명 Task 6b, glossary.js): 붙이는 자리는 수업 대응 절, 분석 절(그린 뒤, 아래 render), 담당자 탭 흐름도 접힌 상자(#s3-how)뿐이다.
+  // 담당자 탭 그 밖의 영역(#s3·#s4 본문, 구역 카드)에는 걸지 않는다(카드는 색 근거의 "계산 방법" 단추 하나, view_panel.js)
+  attachTerms(byId('s11'));
   // ③ 목록·구역 상세 패널이 cell_info를 받은 뒤 그리다 난 오류도 같은 renderFailed로 보낸다(F16. render가 끝난 뒤의 오류다)
   const scenario = initScenario(byId('s3'), ctx, setState, renderFailed);
+  attachTerms(byId('s3-how')); // 흐름도 6단계는 initScenario → initPanel이 채운 뒤다
   const dongCard = initDongCard(byId('s4'), ctx, setState);
 
   // 본문 안 화면 이동 링크(② 빈틈 → 점검 순위 s3, 수업 대응 위치 링크, ③-6 → ⑧ 참고문헌). 내비처럼 지금 고른 구·비 상황을 이어 간다
@@ -92,6 +98,8 @@ function createShell(ctx, setState) {
     for (const a of document.querySelectorAll('main a[data-goto]')) a.href = hashOf({ ...state, section: a.dataset.goto });
   };
   let current = null; // 마지막으로 그린 상태(늦게 끝난 evidence 적재가 옛 상태로 고쳐 쓰지 않게)
+  // 용어 풀이 창의 자세히 보기 링크도 지금 고른 구·강우 시나리오를 이어 간다(창을 열 때 주소를 만든다)
+  setTermLinks((section) => hashOf({ ...(current ?? DEFAULT_STATE), section }));
   let shownSection = null; // 마지막으로 보인 절(최종 검토 A2)
   // 앱 안 이동으로 가려던 절(화면 안 해시 링크·탭·하위 내비를 누름, 화면의 setState). 다음 그리기에서 쓰고 잊는다.
   // 기록 이동(뒤로·앞으로)에는 이것이 없어 스크롤을 건드리지 않는다(후속 수정 G1, state.scrollOnRender)
@@ -104,7 +112,8 @@ function createShell(ctx, setState) {
     const a = e.target?.closest?.('a[href^="#"]');
     if (!a) return;
     intended = sectionOfHref(a.getAttribute('href'));
-    if (a.closest('main') && a.dataset.gotoSlide) pendingSlide = { section: a.dataset.goto, slide: a.dataset.gotoSlide };
+    // 용어 풀이 창(<main> 밖 dialog)의 상자 번호 링크도 같다
+    if (a.closest('main, #term-dialog') && a.dataset.gotoSlide) pendingSlide = { section: a.dataset.goto, slide: a.dataset.gotoSlide };
   });
   // 사용자가 스스로 움직인 횟수(휠·터치 이동·키). 상자를 맞춘 뒤 움직였으면 지연 그림 뒤의 두 번째 맞춤을 하지 않는다(후속 수정 m5)
   let userInput = 0;
@@ -149,9 +158,11 @@ function createShell(ctx, setState) {
     if (state.section === 's4') dongCard.show(state.dong, state).catch(renderFailed);
     else dongCard.hide();
     // 발표용 분석 절: 첫 방문에만 evidence를 받는다(다시 들어오면 같은 Promise). 404는 절 안 안내, 그리기 오류는 오류 띠.
-    // 첫 방문에는 절 본문(③-6의 ⑧ 링크 등)이 retarget 뒤에 생기므로 그린 뒤 한 번 더 고쳐 쓴다. 상자 번호 링크로 왔으면 그 상자를 보인다
+    // 첫 방문에는 절 본문(③-6의 ⑧ 링크 등)이 retarget 뒤에 생기므로 그린 뒤 한 번 더 고쳐 쓴다. 상자 번호 링크로 왔으면 그 상자를 보인다.
+    // 용어 단추(설명 Task 6b)는 절을 그린 뒤 단다(다시 들어와도 같은 결과. 적재 실패 뒤 다시 그린 본문에도 단다)
     if (EVIDENCE_SECTIONS.includes(state.section)) {
-      initEvidence(byId(state.section), ctx).then(() => { retarget(current); if (current === state) revealSlide(state); }).catch(renderFailed);
+      initEvidence(byId(state.section), ctx).then(() => { attachTerms(byId(state.section)); retarget(current); if (current === state) revealSlide(state); })
+        .catch(renderFailed);
     }
   }
 

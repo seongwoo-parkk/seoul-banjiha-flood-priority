@@ -60,7 +60,13 @@ _KEY = re.compile(r'(?i)(api[_-]?key|service[_-]?key|secret|token)\s*[:=]\s*[\'"
 # Task 1 수정 1회차: 서비스 키의 따옴표 없는 꼴과 JSON 꼴. 요청 주소 전체(…?serviceKey=<키>&…), .dev.vars 꼴 줄(KMA_SERVICE_KEY=<키>),
 # {"serviceKey": "<키>"}. 값 = 키 글자(영숫자와 %+/=_-) 20자 이상. 템플릿 글자값 식(serviceKey=${…})은 값이 아니라 뺀다
 _SKEY = re.compile(r'(?i)service[_-]?key["\']?\s*[:=]\s*["\']?(?!\$\{)[A-Za-z0-9%+/=_-]{20,}')
-_VKEY = re.compile(r'VWORLD_KEY\s*=\s*[\'"]?[^\s\'"]+')
+_VKEY = re.compile(r'VWORLD(?:_API)?_KEY\s*=\s*[\'"]?[^\s\'"]+')   # 브이월드 키 두 이름. 값이 붙은 줄만(값 없는 안내 줄은 통과)
+# 로드뷰 Task 5a: 카카오 지도 JavaScript 키(Cloudflare 환경 변수·로컬 .dev.vars에만). 이름에 값(영숫자 16자 이상)이 붙은 줄만 —
+# .dev.vars 꼴(KAKAO_JS_KEY=<값>, 따옴표 있든 없든)·대입·JSON 꼴. README 안내 줄(KAKAO_JS_KEY=<키>)·코드(env.KAKAO_JS_KEY)는 통과
+_KKEY = re.compile(r'KAKAO_JS_KEY["\']?\s*[:=]\s*["\']?[0-9A-Za-z]{16,}')
+# 로드뷰 Task 5b(5a 검토 이월): 카카오 SDK 주소 꼴(…/sdk.js?appkey=<값>). 화면 기록·콘솔 위반 줄 등에 실린 키를 잡는다.
+# 코드의 템플릿 식(appkey=${…})·안내 줄(appkey=<키>)은 값이 아니라 통과
+_SDKKEY = re.compile(r'appkey=[0-9A-Za-z]{16,}')
 _UNIT_DIRS = ('web/', 'reports/course/')
 _UNIT_EXT = ('.json', '.csv', '.geojson')
 _BOMS = ((codecs.BOM_UTF32_LE, 'utf-32'), (codecs.BOM_UTF32_BE, 'utf-32'), (codecs.BOM_UTF8, 'utf-8-sig'),
@@ -408,6 +414,8 @@ def scan_public(dst: Path, forbidden: list[str]) -> list[str]:
                 out.append(f'key-like: {rel}:{n}')
             if _VKEY.search(line):
                 out.append(f'vworld key: {rel}:{n}')
+            if _KKEY.search(line) or _SDKKEY.search(line):
+                out.append(f'kakao key: {rel}:{n}')
         if low == 'requirements.txt':
             for n, line in enumerate(text.splitlines(), 1):
                 s = line.strip()

@@ -100,7 +100,8 @@ test('loadCellInfo caches, returns null on 404, rejects bad codes', async (t) =>
   const ctx = await loadCore('/fx/');
   const a = await ctx.loadCellInfo('11380');
   assert.deepEqual(Object.keys(a), ['900000_1900000', '900100_1900000', '900200_1900000', '900300_1900000']);
-  assert.deepEqual(a['900200_1900000'], { road: null, bjd: '가상1가', units: 63, elev_m: 15, slope_deg: 12.7, apr_year: 1996, grnd: 4, units_mean: 7, d1011_m: 450 });
+  assert.deepEqual(a['900200_1900000'], { road: null, bjd: '가상1가', units: 63, elev_m: 15, slope_deg: 12.7, apr_year: 1996, grnd: 4, units_mean: 7, d1011_m: 450,
+    why: [-25, -40, 0, 2, 1, -18] }); // 계약 1.3 why(fixture 11380은 모든 구역에 있음)는 그대로 넘긴다
   assert.equal(await ctx.loadCellInfo('11380'), a); // 같은 객체(캐시)
   assert.equal(await ctx.loadCellInfo('11410'), null); // 404
   assert.equal(await ctx.loadCellInfo('11410'), null);

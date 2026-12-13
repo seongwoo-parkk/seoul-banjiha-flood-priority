@@ -77,3 +77,69 @@ export function fakeMedia(t, matches) {
 
 /** 대기 중인 Promise 처리(then·catch)가 모두 돈 뒤로 넘어간다. */
 export const settle = () => new Promise((r) => setTimeout(r, 0));
+
+// ---- 노드 나무(용어 풀이 창 Task 6b: glossary.attachTerms가 글자 노드를 용어 단추로 감싸는 것을 본다) ----
+// 요소(nodeType 1: tagName·속성·childNodes·parentNode·appendChild·insertBefore·removeChild·textContent)와 글자 노드(nodeType 3: data)만 흉내 낸다.
+// treeDoc()은 createElement·createTextNode와 addEventListener(listeners에 기록)를 둔다. treeHtml(node)은 나무를 HTML 꼴 글자로 쓴다(비교용).
+
+/** 글자 노드. */
+export function treeText(data) {
+  return { nodeType: 3, data: String(data), parentNode: null };
+}
+
+/** 요소 노드: 속성(attrs)과 자식(글자는 글자 노드로 바꾼다). */
+export function treeEl(tag, attrs = {}, ...kids) {
+  const e = {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    attrs: Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, String(v)])),
+    childNodes: [],
+    parentNode: null,
+    listeners: {},
+    getAttribute(k) { return Object.hasOwn(this.attrs, k) ? this.attrs[k] : null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    hasAttribute(k) { return Object.hasOwn(this.attrs, k); },
+    addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); },
+    appendChild(c) { return this.insertBefore(c, null); },
+    insertBefore(c, ref) {
+      c.parentNode?.removeChild(c);
+      const i = ref === null ? -1 : this.childNodes.indexOf(ref);
+      this.childNodes.splice(i < 0 ? this.childNodes.length : i, 0, c);
+      c.parentNode = this;
+      return c;
+    },
+    removeChild(c) {
+      const i = this.childNodes.indexOf(c);
+      if (i >= 0) this.childNodes.splice(i, 1);
+      c.parentNode = null;
+      return c;
+    },
+    get textContent() { return this.childNodes.map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join(''); },
+    set textContent(t) {
+      for (const c of this.childNodes) c.parentNode = null;
+      this.childNodes = [];
+      this.appendChild(treeText(t));
+    },
+  };
+  for (const k of kids) e.appendChild(typeof k === 'string' ? treeText(k) : k);
+  return e;
+}
+
+/** 노드 나무용 문서: createElement·createTextNode, addEventListener(listeners[type]에 기록). */
+export function treeDoc() {
+  const listeners = {};
+  return {
+    listeners,
+    createElement: (tag) => treeEl(tag),
+    createTextNode: (data) => treeText(data),
+    addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+  };
+}
+
+/** 나무 → HTML 꼴 글자(속성은 넣은 순서, 이스케이프 없음. 시험 비교용). */
+export function treeHtml(n) {
+  if (n.nodeType === 3) return n.data;
+  const tag = n.tagName.toLowerCase();
+  const attrs = Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v}"`).join('');
+  return `<${tag}${attrs}>${n.childNodes.map(treeHtml).join('')}</${tag}>`;
+}

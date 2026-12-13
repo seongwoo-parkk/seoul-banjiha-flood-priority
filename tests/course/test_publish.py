@@ -141,7 +141,31 @@ class TestScan(unittest.TestCase):
         self.miss({'requirements.txt': '# 묶음\n\nnumpy==2.4.6\n  # 들여쓴 주석\n'}, 'unpinned')
     def test_key_like(self):
         self.hit({'web/js/a.js': 'const api' + '_key = "' + 'a' * 16 + '"'}, 'key-like')
-    def test_service_key_like(self):                            # 예보 Task 1: 공공데이터포털 서비스 키 대입 꼴(이 파일이 걸리지 않게 실행 중에 만든다)
+    def test_vworld_api_key(self):                               # 브이월드 키 이름 두 꼴(VWORLD_KEY·VWORLD_API_KEY). 값이 붙으면(따옴표 없어도) 걸리고 값 없는 안내 줄은 통과
+        api, old = 'VWORLD' + '_API' + '_KEY', 'VWORLD' + '_KEY'   # 이 파일이 걸리지 않게 실행 중에 잇는다. 아래 값은 실제 키가 아니다
+        for line in (api + '=' + 'a1b2c3d4', api + ' = "' + 'x' * 8 + '"', api + "='" + 'y' * 8 + "'", old + '=' + 'z' * 8, api + '=값'):
+            with self.subTest(hit=line[:18]): self.hit({'wrangler.toml': line}, 'vworld key')
+        for line in (api + '=', api + ' = ', api + '=""', '환경 변수 ' + api + '에 키를 넣음', 'env.' + api):
+            with self.subTest(miss=line[:18]): self.miss({'wrangler.toml': line}, 'vworld key')
+    def test_kakao_js_key(self):                                 # 로드뷰 Task 5a: 카카오 지도 JavaScript 키 이름에 값(영숫자 16자 이상)이 붙은 줄은 걸리고 안내 줄·코드는 통과
+        name = 'KAKAO' + '_JS' + '_KEY'                          # 이 파일이 걸리지 않게 실행 중에 잇는다. 아래 값은 실제 키가 아니다
+        val = 'a1b2c3d4' * 4                                     # 32자 영숫자(이어 붙여 만든 사례)
+        for line in (name + '=' + val, name + ' = "' + val + '"', name + "='" + val + "'", '{"' + name + '": "' + val + '"}', name + ': ' + val,
+                     name + '=' + val[:16]):
+            with self.subTest(hit=line[-20:]): self.hit({'README.md': line}, 'kakao key')
+        for line in ('`' + name + '=<키>` 한 줄을 넣습니다', name + '=', name + ' = ', name + '=""', 'const key = env?.' + name + ';',
+                     'env: { ' + name + ': KEY }', name + '=' + val[:15], '환경 변수 ' + name + '에 키를 넣음'):
+            with self.subTest(miss=line[:24]): self.miss({'README.md': line}, 'kakao key')
+    def test_kakao_sdk_url_key(self):                            # 로드뷰 Task 5b(5a 검토 이월): SDK 주소 꼴(appkey=<영숫자 16자 이상>)도 키로 잡는다
+        ak = 'app' + 'key='                                      # 이 파일이 걸리지 않게 실행 중에 잇는다. 아래 값은 실제 키가 아니다
+        val = 'a1b2c3d4' * 4
+        for line in ('<script src="https://dapi.kakao.com/v2/maps/sdk.js?' + ak + val + '&autoload=false"></script>',
+                     'Refused to load the script \'https://dapi.kakao.com/v2/maps/sdk.js?' + ak + val + '\'', ak + val[:16]):
+            with self.subTest(hit=line[:30]): self.hit({'reports/course/log.txt': line}, 'kakao key')
+        for line in ('s.src = `${SDK_URL}?' + ak + '${encodeURIComponent(key)}&autoload=false`;', ak + val[:15], ak + '<키>', ak + '{key}',
+                     'https://dapi.kakao.com/v2/maps/sdk.js?' + ak + '&autoload=false'):
+            with self.subTest(miss=line[:30]): self.miss({'web/js/roadview.js': line}, 'kakao key')
+    def test_service_key_like(self):                           # 예보 Task 1: 공공데이터포털 서비스 키 대입 꼴(이 파일이 걸리지 않게 실행 중에 만든다)
         val = 'abcdefghijklmnop'
         for line in ('KMA_SERVICE' + "_KEY='" + val + "'", 'const service' + 'Key = "' + val + '"', 'service' + '-key: "' + val + '"'):
             with self.subTest(line=line[:12]): self.hit({'functions/api/forecast.js': line}, 'key-like')
@@ -172,6 +196,18 @@ class TestScan(unittest.TestCase):
         files = {r: (ROOT / r).read_text(encoding='utf-8') for r in rels}
         self.assertTrue(any('service' + 'Key=' in t for t in files.values()))   # 서비스 키 인자 이름이 든 파일을 실제로 본다
         self.miss(files, 'key-like')
+    def test_kakao_key_code_tests_and_readme_pass_the_key_checks(self):   # 로드뷰 Task 5a: 서버·화면 코드, 시험(가짜 키는 이어 붙여 만듦), 공개 README
+        rels = ('functions/_lib/kakao.js', 'functions/api/kakao-key.js', 'web/js/street.js', 'web/js/view_panel.js', 'tests/web/kakao_key.test.js',
+                'tests/web/street.test.js', 'tests/course/test_publish.py', 'public_overlay/README.md',
+                'web/js/roadview.js', 'tests/web/roadview.test.js', 'web/js/map.js', 'web/js/view_scenario.js')   # Task 5b: SDK 주소를 만드는 코드와 그 시험
+        files = {r: (ROOT / r).read_text(encoding='utf-8') for r in rels}
+        name = 'KAKAO' + '_JS' + '_KEY'
+        for r in ('functions/_lib/kakao.js', 'tests/web/kakao_key.test.js', 'public_overlay/README.md'):
+            self.assertIn(name, files[r], r)                     # 키 이름이 든 파일을 실제로 본다
+        for r in ('web/js/roadview.js', 'tests/web/roadview.test.js'):
+            self.assertIn('app' + 'key=', files[r], r)           # SDK 주소 꼴이 든 파일을 실제로 본다
+        for word in ('kakao key', 'key-like', 'vworld key'):
+            with self.subTest(word=word): self.miss(files, word)
     def test_notebook_source_is_not_an_output(self):
         self.miss({'notebooks/a.ipynb': '{"cells":[{"source":"unit_id","outputs":[]}]}'}, 'unit_id')
     def test_19_digit_is_a_standalone_number(self):     # sha256(D10 model_meta.json)·소수 자릿수는 PNU 모양이 아니다
@@ -302,10 +338,46 @@ class TestPublicReadme(unittest.TestCase):
         run_all = (ROOT / 'scripts' / 'course' / 'run_all.ps1').read_text(encoding='utf-8-sig')
         order = [m.group(1) for m in re.finditer(r'scripts\\course\\(c\d\d)_\w+\.py', run_all)]
         self.assertLess(order.index('c14'), order.index('c06'))
+        self.assertLess(order.index('c11'), order.index('c17'))  # 계약 1.3: c17(구역 조건 몫 csv)은 c11 뒤·c06 앞
+        self.assertLess(order.index('c17'), order.index('c06'))
         self.assertEqual(order[-1], 'c15')                      # c15는 c06이 쓴 칸 파일(web/data/cells)을 읽는다
         steps = self.block('run_steps')
         self.assertLess(steps.index('c06_export_web.py'), steps.index('c15_kma_grids.py'))
+        self.assertLess(steps.index('c11_cell_info.py'), steps.index('c17_cell_why.py'))
+        self.assertLess(steps.index('c17_cell_why.py'), steps.index('c06_export_web.py'))
         self.assertIn(f'실행 순서({len(order)}단계)', steps)
+    def test_scope_lists_the_cell_condition_shares(self):        # 계약 1.3 why: 공개 범위에 칸별 조건 몫(구 평균 조건 대비 상대값)을 적는다
+        s = self.block('scope')
+        self.assertIn('- 필지별 SHAP 값과 기준값: 필지 단위 값. 특성 묶음별 평균 |SHAP|와 주효과 그림, '
+                      '100m 칸별 조건 몫(구 평균 조건 대비 상대값)만 공개', s)
+        self.assertIn('구역 조건(세대수 합·칸 평균)·칸별 조건 몫 6개(구 평균 조건 대비 ln 값 × 100 정수)·도로명·법정동 이름만 공개(번지 숫자 없음)', s)
+    def test_kakao_key_wording_route_and_setup(self):           # 로드뷰 Task 5a(Fable 3회차 I1): 키 문장은 기상청 예보 인증키로 한정, 카카오 키는 성격이 다름을 그대로 밝힘
+        s = self.block('service')
+        self.assertIn('- 카카오 지도 JavaScript 키(`KAKAO_JS_KEY`)는 성격이 다름: 브라우저에서 쓰도록 만든 키라 화면이 카카오 서버를 부를 때 '
+                      '주소에 들어가 브라우저 통신에 보임 · 카카오에 등록한 도메인에서만 동작 · 저장소와 화면 코드에는 적지 않고 서버 환경 변수에서 '
+                      '내려줌(`/api/kakao-key`)\n', s)
+        # 키가 저장소·화면 코드·응답·로그에 없다는 문장은 주어가 기상청 예보 인증키다(카카오 키는 응답으로 내려가므로)
+        self.assertIn('기상청 예보 인증키를 브라우저에 두지 않기 위해서입니다', s)
+        self.assertIn('응답·오류·로그에 기상청 예보 인증키와 요청 주소를 넣지 않습니다', s)
+        self.assertIn('기상청 예보 인증키는 저장소·화면 코드·응답에 없습니다', s)
+        self.assertEqual(s.count('저장소·화면 코드·응답에 없습니다'), 1)
+        self.assertNotIn('응답·오류·로그에 키와', s)
+        self.assertIn('- 서버 함수 세 경로', s)
+        for x in ('`GET /api/kakao-key`', '`functions/api/kakao-key.js`', '`functions/_lib/kakao.js`', '503 `{"error":"로드뷰 키가 설정되지 않음"}`',
+                  '영숫자 16자 이상', 'CORS 헤더 없음'):
+            self.assertIn(x, s)
+        run = self.block('run')
+        steps = ['앱 만들기', 'JavaScript 키', 'JavaScript SDK 도메인', '`http://localhost:8788`', '[카카오맵] > [사용 설정] ON', '`KAKAO_JS_KEY=<키>`', '재배포']
+        line = next(ln for ln in run.splitlines() if '앱 만들기' in ln)
+        self.assertEqual([line.index(x) for x in steps], sorted(line.index(x) for x in steps))   # 키 받는 절차 순서
+        self.assertIn('Cloudflare 환경 변수', line)
+        self.assertIn('- 로드뷰 확인은 `localhost`로 열기', run)
+        # 로드뷰 Task 5b Step 4·Ruling 30: SDK가 쪽 스킴을 따라 https로 확인, 로컬 기록은 저장소 밖(위 --persist-to 안내와 같음). http로 열라는 문장 없음
+        line = next(ln for ln in run.splitlines() if '로드뷰 확인은' in ln)
+        self.assertIn('`wrangler pages dev web --port 8788 --local-protocol https --persist-to <저장소 밖 폴더>`', line)
+        self.assertIn('`https://localhost:8788/`을 엽니다', line)
+        self.assertNotIn('`http://localhost:8788/`을 엽니다', line)
+        self.assertIn('`KAKAO_JS_KEY`', run.splitlines()[-1])                # 배포 환경변수 줄에도 카카오 키
     def test_readme_passes_the_public_scan(self):
         self.assertEqual(scan_public(make_tree({'README.md': self.text}), []), [])
 class TestCli(unittest.TestCase):

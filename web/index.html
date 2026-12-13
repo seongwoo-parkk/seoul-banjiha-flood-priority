@@ -132,13 +132,16 @@
     <p class="note">출처 링크는 새 창으로 열림 · 출처 확인 2026-11-30·12-06</p>
   </section>
   <!-- ③④: 처음 들어갈 때 view_evidence.js가 evidence 파일을 한 번 받아 아래 근거 자리를 채운다(한계 문단이 첫 문단).
-       evidence 표는 절별 묶음(figure.ev-table, 절 id를 단 속성)으로 감싼다. 파일이 없으면 그 자리에 안내 문구가 남는다 -->
+       evidence 표는 절별 묶음(figure.ev-table, 절 id를 단 속성)으로 감싼다. 파일이 없으면 그 자리에 안내 문구가 남는다.
+       제목 아래 단추 줄(③ 지표·사용 데이터, ④ 공간분석, ⑤ AI 학습)은 주제 풀이를 용어 풀이 창에 연다(glossary.js 문서 누르기 위임, 내용 topics.js) -->
   <section id="s7" aria-labelledby="s7-title" hidden>
     <h1 id="s7-title">③ 지표</h1>
+    <div class="sec-topics"><button type="button" class="topic-btn" data-term="topic-index" aria-haspopup="dialog">지표 풀이</button><button type="button" class="topic-btn" data-term="topic-data" aria-haspopup="dialog">사용 데이터 풀이</button></div>
     <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s8" aria-labelledby="s8-title" hidden>
     <h1 id="s8-title">④ 공간분석</h1>
+    <div class="sec-topics"><button type="button" class="topic-btn" data-term="topic-spatial" aria-haspopup="dialog">공간분석 풀이</button></div>
     <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s3" aria-labelledby="s3-title" hidden>
@@ -187,7 +190,18 @@
         <!-- 지도 틀: 지도, 오른쪽 위 시나리오 표지, 범례 카드(넓은 화면은 지도 왼쪽 아래에 뜨고 좁은 화면은 지도 바로 아래. view_scenario.js가 채운다),
              구역 상세 카드 -->
         <div class="map-wrap">
-          <div id="map" class="map" role="region" aria-label="100m 구역 점검 순위 지도"></div>
+          <div id="map" class="map" role="region" aria-label="100m 구역 점검 순위 지도">
+            <!-- 로드뷰 미니 창(로드뷰 Task 5b): 넓은 화면에서 구역을 고르면 roadview.js가 지도 오른쪽 아래(확대·축소 단추 위)에 연다. 창 이름·단추 이름과
+                 상태 값은 roadview.js가 단다(smoke가 상태 표지 값과 대체 링크 주소를 페이지 HTML에서 세므로 이 주석에 적지 않는다) -->
+            <div id="rv-mini" class="rv-mini" data-rv-state="idle" role="region" hidden>
+              <div class="rv-view"></div>
+              <div class="rv-msg" role="status"></div>
+              <div class="rv-btns">
+                <button type="button" class="rv-btn rv-size"><svg class="rv-ico-grow" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="rv-ico-shrink" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13.5 6.5h-4v-4M9.5 6.5 14 2M2.5 9.5h4v4M6.5 9.5 2 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button type="button" class="rv-btn rv-close"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+              </div>
+            </div>
+          </div>
           <p id="s3-map-tag" class="tag map-tag" hidden></p>
           <div id="s3-legend" class="legend map-legend"></div>
           <!-- 구역 상세 카드: 지도 구역이나 아래 구역 목록 항목을 누르면 view_panel.js가 제목·소재지·행·단추 글자를 채우고 연다(행 표지 속성 이름은
@@ -202,9 +216,12 @@
               <div id="zone-panel-place" class="zp-place" hidden></div>
               <p id="zone-panel-notice" class="zp-notice" hidden></p>
               <dl id="zone-panel-rows" class="zp-rows"></dl>
+              <!-- 단추 줄의 거리 사진 링크 자리와 그 아래 안내 줄: view_panel.js가 구역을 그릴 때 새 창 링크 2개(카카오 로드뷰·구글 스트리트뷰)와 안내 글자를 채운다(모든 폭) -->
               <div class="zp-actions">
                 <button type="button" id="zone-copy"></button>
+                <span id="zone-street" class="zp-street-links" hidden></span>
               </div>
+              <p id="zone-street-note" class="zp-street-note" hidden></p>
               <p id="zone-copy-status" class="copy-status" role="status" aria-live="polite"></p>
               <textarea id="zone-copy-fallback" class="copy-fallback" rows="8" readonly aria-label="복사할 구역 문안" hidden></textarea>
             </div>
@@ -222,13 +239,19 @@
         </aside>
       </div>
       <div class="panel">
-        <!-- 오른쪽 칸: 고정 안내 → 사용 시점. 고정 안내(우선 대응 가구 등)를 맨 위에 두어 첫 화면에 남게 한다(최종 검토 Important 2).
+        <!-- 오른쪽 칸: 고정 안내 → 사용 시점 → 점검 순위 산정 방법(접힘). 고정 안내(우선 대응 가구 등)를 맨 위에 두어 첫 화면에 남게 한다(최종 검토 Important 2).
              지도 위 전체 폭에 두지 않는다(지도가 낮아져 1536×864에서 입력을 연 지도가 첫 화면을 넘는다). 구역 상세는 지도 틀 안의 카드다 -->
         <ul id="s3-fixed" class="fixed-notices" aria-label="고정 안내"></ul>
         <div class="usage">
           <h2 id="s3-usage-title"></h2>
           <ul id="s3-usage"></ul>
         </div>
+        <!-- 점검 순위 산정 방법(설명 Task 4): 기본 접힘. 흐름도 6단계는 view_panel.js가 flow.js로 채우고(소개 탭 ③-7과 같은 단계),
+             구역 카드 산정 근거 줄의 단추가 열고 요약 줄로 초점을 옮긴다(단계 표지 속성 이름은 smoke가 페이지 HTML에서 세므로 이 주석에 적지 않는다) -->
+        <details id="s3-how" class="how-box">
+          <summary>점검 순위 산정 방법</summary>
+          <div id="s3-how-body"></div>
+        </details>
         <!-- 기상청 예보·예보 가정(시연)을 적용했을 때만 보인다(view_scenario.js가 채운다): 권고 단계 상자(제안 점검 범위 단추)와
              일주일 내의 4–7일 뒤 상자(날짜별 오전·오후 날씨) -->
         <div id="s3-action" class="action-box" hidden></div>
@@ -278,6 +301,7 @@
   <!-- ⑤⑥⑦: ③④와 같이 처음 들어갈 때 view_evidence.js가 근거 자리를 채운다(⑦은 받는 파일 없이 한계·시사점 목록을 그린다) -->
   <section id="s5" aria-labelledby="s5-title" hidden>
     <h1 id="s5-title">⑤ 예측·검증</h1>
+    <div class="sec-topics"><button type="button" class="topic-btn" data-term="topic-ai" aria-haspopup="dialog">AI 학습 풀이</button></div>
     <div class="ev-body" data-ev-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
   <section id="s9" aria-labelledby="s9-title" hidden>
@@ -301,6 +325,10 @@
     <div class="ev-body" data-course-body><p class="placeholder">불러오는 중입니다.</p></div>
   </section>
 </main>
+
+<!-- 용어 풀이 창(설명 Task 6b): 분석 절·수업 대응·흐름도의 용어 단추나 구역 카드 색 근거의 계산 방법 단추를 누르면 glossary.js가 내용을 채워 연다.
+     Esc·닫기 단추·바깥 누르기로 닫고 누른 단추로 초점을 돌린다 -->
+<dialog id="term-dialog" class="term-dialog" aria-labelledby="term-dialog-title"></dialog>
 
 <footer class="foot">
   <p>수업 프로젝트 시제품(스마트도시데이터분석 2026-2) · 공공기관 공식 서비스 아님</p>
