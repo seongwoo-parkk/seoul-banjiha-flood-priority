@@ -805,10 +805,13 @@ main:has(> #s11:not([hidden])) { background: #F4F5F7; }
 #s11 ul.course-where a:hover { color: #1F35A8; text-decoration: underline; }
 /* 새 창 표지(읽기 프로그램에는 읽히지 않게). 붙는 공백(\00a0)이라 표지만 다음 줄로 떨어지지 않는다 */
 #s11 ul.course-where a[target="_blank"]::after { content: "\00a0↗"; content: "\00a0↗" / ""; }
-#s11 .course-score th.col-item { width: 22%; }
+#s11 .course-score th.col-item { width: 16%; }
 #s11 .course-score .col-points { width: 5.5em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #s11 .course-score td.col-points { color: #545D6B; font-weight: 700; }
-#s11 .course-score th.col-where { width: 22%; }
+#s11 .course-score th.col-answer { width: 34%; } /* 12-13 이 서비스의 대응 열 */
+#s11 .course-score th.col-where { width: 18%; }
+/* 우수 기준 표(12-13): 요건 묶음 꼬리표(R2 서비스 구현 꼴) */
+#s11 .course-tag { display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid #E1E4EA; border-radius: 4px; background: #F7F8FA; color: #545D6B; font-size: 12px; font-weight: 700; line-height: 20px; white-space: nowrap; vertical-align: 1px; }
 /* 넓은 화면: 이동 막대를 위에 붙여 어느 묶음에서든 바로 옮긴다(상자 머리가 막대에 가리지 않게 scroll-margin).
    막대 둘레 8px를 바탕색 띠(box-shadow)로 덮어, 붙어 있을 때 막대 위 틈으로 아래 글자가 비치지 않게 한다 */
 @media (min-width: 901px) {

@@ -1,7 +1,11 @@
 // 수업 대응 탭(#s11, 상단 탭 셋째 "수업 대응"). 화면 v3 Task 6(설계 docs/superpowers/specs/2026-12-06-screen-v3-design.md 6.6),
 // 설명 Task 6 B안 표형 개편(설계 docs/superpowers/specs/2026-12-12-explain-rank-design.md 5.4, 사용자 결정 2026-12-12).
 // - 목적: 발표 때 서비스를 모르는 비전공자에게 "과제가 요구한 것 → 서비스가 한 것 → 화면에서 보는 곳"을 아주 쉽게 보임.
-//   우리가 얼마나 잘했는지 스스로 평가하지 않는다(최소·우수 칩·열·개수 없음, 충족 여부 낱말 없음. 자료의 level은 남기되 화면에 쓰지 않는다)
+//   우리가 얼마나 잘했는지 스스로 평가하지 않는다(최소·우수 칩·열·개수 없음, 충족 여부 낱말 없음. 자료의 level은 남기되 요건 표에는 쓰지 않는다)
+// - 12-13 사용자 지시("평가기준과 가점기준은 명확하게 우리가 반영한 부분을 언급하고, 또 과제 관련 탭에 첫 페이지로 명시"): 위 규칙을 일부 바꾼다.
+//   가점 기준 = 과제 안내의 우수 기준("높은 점수를 받기 위한 방향", 과제 안내에 '가점' 낱말 없음). 첫 화면 = 평가 기준 상자(이 서비스의 대응 열) →
+//   우수 기준 상자(level '우수' 9행을 요건 행 자료 그대로, 행 표지 data-course-excellent) → 요건 묶음. 우수 기준 이름과 반영 내용은 보인다.
+//   자기 점수·충족 여부 낱말(충족·미충족·완료·달성 등)·개수 집계는 여전히 쓰지 않는다
 // - 과제 안내(docs/course/과제안내_2026-11-21.md: 2장 필수 요건 R1–R5, 5장 제출물, 6장 평가 기준, 7장 유의사항)의 기준을 한 행씩 옮긴다.
 //   행 = id('R3-2' 꼴, 묶음-순번) · criterion(과제 원문, 서술형은 요약) · ask(과제 요구사항 쉬운 요약) · plain(서비스 대응, 쉬운 핵심형 명사형) ·
 //   caveat(단서 작은 줄, 없으면 '') · where(확인 위치 링크) · response(사실 확인을 거친 대응 근거 문장, 화면에 쓰지 않음) · level(과제의 기준 구분, 화면에 쓰지 않음)
@@ -19,8 +23,9 @@
 // - 위치 링크: 이 서비스 절은 '#'+절 id(main.js가 data-goto로 지금 고른 구·강우 시나리오를 이어 간다. 위치 이름이 상자 번호로 시작하면
 //   data-goto-slide도 달아 그 상자를 보인다, 최종 검토 A2), 저장소 파일은 GITHUB + 경로(새 창).
 //   팀 공유 사이트(비공개) 주소는 넣지 않는다. 서비스 주소는 이 페이지 자신이라 링크 대신 글자로 적는다
-// - 모양(시안 B안, main.css): 머리 카드 → 묶음 이동 단추 8개(<button>, 누르면 그 묶음 상자로 scrollIntoView + 초점. 해시 주소는 쓰지 않는다:
-//   이 사이트의 해시는 절·상태 주소다) → 묶음마다 3열 표(과제 요구사항 · 서비스 대응 · 확인 위치) → 평가 기준 표. 모든 묶음은 DOM에 그대로
+// - 모양(시안 B안, main.css): 머리 카드 → 묶음 이동 단추 9개(<button>, 누르면 그 묶음 상자로 scrollIntoView + 초점. 해시 주소는 쓰지 않는다:
+//   이 사이트의 해시는 절·상태 주소다) → 평가 기준 표 → 우수 기준 표 → 묶음마다 3열 표(과제 요구사항 · 서비스 대응 · 확인 위치)(12-13 순서).
+//   모든 묶음은 DOM에 그대로
 // - 행마다 data-course-row="<id>"(smoke가 페이지 HTML에서 센다. 다른 smoke 표지 class="src" 등은 쓰지 않는다)
 // - 주제 풀이 단추(용어 풀이 창 개편 Task 3, topics.topicButtonHtml): 머리 카드 끝 "주제 풀이" 줄에 4개(사용 데이터 · 지표 · 공간분석 · AI 학습),
 //   R3·R4·R5 묶음 머리(<div class="course-group-head">) 마지막 자식으로 "주제 풀이" 하나씩. 누르면 glossary.js 문서 누르기 위임이 풀이 창을 연다
@@ -65,10 +70,17 @@ export const COURSE_GROUPS = Object.freeze([
   { id: '제출물', name: '제출물', lead: '과제 요구: 서비스 주소·공개 저장소·AI 도구 사용 내역' },
   { id: '유의사항', name: '유의사항', lead: '과제 요구: 인과 단정 금지·자료 보호와 이용 조건·출처 표기·시연 녹화본' },
 ].map(Object.freeze));
-/** 평가 기준 묶음(이동 단추 여덟째). 우리 점수는 없다(배점 = 과제가 정한 값). */
+/** 평가 기준 묶음(이동 단추 첫째, 12-13). 우리 점수는 없다(배점 = 과제가 정한 값). */
 export const COURSE_SCORE_GROUP = Object.freeze({
-  id: '평가 기준', name: '평가 기준', lead: '배점 = 과제 안내가 정한 값(합계 100점) · 확인 위치 = 질문별 근거 화면',
+  id: '평가 기준', name: '평가 기준', lead: '배점·평가 질문 = 과제 안내 원문(합계 100점) · 이 서비스의 대응 = 질문별 핵심 한 줄 · 확인 위치 = 근거 화면',
 });
+/** 우수 기준 묶음(이동 단추 둘째, 12-13 사용자 지시: 가점 기준 = 과제 안내의 우수 기준). 행 = COURSE_ROWS 중 level '우수'. */
+export const COURSE_EXCELLENT_GROUP = Object.freeze({
+  id: '우수 기준', name: '우수 기준',
+  lead: '과제 안내: 최소 기준 = 감점 없이 통과하는 선, 우수 기준 = 높은 점수를 받기 위한 방향 · 우수 기준 9개와 이 서비스의 반영',
+});
+/** 우수 기준 표 머리(좁은 화면 data-label 머리도 같은 글자). */
+export const COURSE_EXCELLENT_HEADS = Object.freeze(['우수 기준', '이 서비스의 반영', '확인 위치']);
 
 // R2 API 키 행의 카카오 지도 키 문장(설명 계획 Task 6, Fable 3회차 I1). 키 = Cloudflare 환경 변수 KAKAO_JS_KEY, /api/kakao-key가 내려줌
 const KAKAO_KEY_LINE = '카카오 지도 키 = 브라우저용 공개 키(등록 도메인에서만 동작) · 저장소·화면 코드에 없음 · 브라우저 통신에는 보임';
@@ -277,7 +289,7 @@ export const COURSE_ROWS = Object.freeze([
 
 /** 머리 카드: 이 탭이 무엇인지(lead), 과제 한 줄(task), 서비스 유형·대상자·주소(facts = [이름, 값]), 보는 법(note). */
 export const COURSE_INTRO = Object.freeze({
-  lead: '과제 요구사항별 서비스 대응 내용과 확인 위치',
+  lead: '과제 평가 기준·우수 기준과 이 서비스의 대응, 요구사항별 확인 위치',
   task: '과제: 도시 지표로 현상 측정 → 공간분석으로 분포와 관계 확인 → 머신러닝 예측 → 누구나 쓰는 Cloudflare 서비스로 공개',
   facts: Object.freeze([
     Object.freeze(['서비스 유형', '실무 문제 해결형(과제 유형 B)']),
@@ -288,16 +300,29 @@ export const COURSE_INTRO = Object.freeze({
   note: '원문 = 과제 안내(2026-11-21) 문장, 서술형 항목은 요약 · 확인 위치 = 이 서비스 화면(같은 창), 공개 저장소 파일(새 창 ↗)',
 });
 
-/** 평가 기준(과제 안내 6장, 100점): 항목 · 배점 · 평가 질문(과제 글자 그대로) · 근거를 볼 서비스 화면. 우리 점수는 없다. */
+/**
+ * 평가 기준(과제 안내 6장, 100점): 항목 · 배점 · 평가 질문(과제 글자 그대로) · answer(이 서비스의 대응, 질문별 핵심 한 줄, 12-13 브리프 글자 그대로) ·
+ * 근거를 볼 서비스 화면. 우리 점수는 없다.
+ */
 export const COURSE_SCORE = Object.freeze([
   { item: 'R1 목표 설정과 문제 정의', points: 15, question: '목표가 구체적이고, 분석·서비스 전체가 그 목표를 향하는가',
+    answer: '주 유형 = 실무 문제 해결형(과제 유형 B) · 대상자 = 반지하 침수 대응 의사결정 담당자 · 결정 = 비 오기 전 구역 점검·연락 순서',
     where: [S1_GOAL, sec('② 현재 대응과 빈틈', 's2')] },
-  { item: 'R3 지표', points: 20, question: '지표가 현상을 타당하게 측정하고, 정의와 해석이 명확한가', where: [sec('③ 지표', 's7')] },
-  { item: 'R4 공간분석', points: 20, question: '공간 기법을 적절히 써서 지도만으로는 보이지 않는 사실을 밝혔는가', where: [sec('④ 공간분석', 's8')] },
+  { item: 'R3 지표', points: 20, question: '지표가 현상을 타당하게 측정하고, 정의와 해석이 명확한가',
+    // 구역 값 분모 = 서울 전체 평균(flow.js ③-7 구역 값 단계)
+    answer: '새 지표 = 입지계수(LQ) 변형 · 구역 값 = 서울 평균 대비 배수 · 지표 카드 8장: 정의식·공간 단위·시점·출처',
+    where: [sec('③ 지표', 's7')] },
+  { item: 'R4 공간분석', points: 20, question: '공간 기법을 적절히 써서 지도만으로는 보이지 않는 사실을 밝혔는가',
+    answer: '분석 좌표계(EPSG:5179) · 공간조인·반경 500m·침수흔적 거리 · 단위 비교(MAUP)·예측 오차 군집 검정(LISA)',
+    where: [sec('④ 공간분석', 's8')] },
   { item: 'R5 머신러닝 예측', points: 15, question: '검증 절차가 올바르고, 성능과 해석을 정직하게 보고했는가',
+    answer: '기준 통계 모형·AI 모형 비교 · 구 단위 묶음 교차검증과 학습 밖 2025년 호우 시험 · 성능과 한계 공개(⑤·⑦)',
     where: [sec('⑤ 예측·검증', 's5'), sec('⑦ 한계·시사점', 's6')] },
-  { item: 'R2 서비스 구현', points: 20, question: '사용자가 실제로 쓸 수 있고, 안정적으로 작동하며 보안 수칙을 지켰는가', where: [S3, S4] },
+  { item: 'R2 서비스 구현', points: 20, question: '사용자가 실제로 쓸 수 있고, 안정적으로 작동하며 보안 수칙을 지켰는가',
+    answer: '로그인 없는 공개 주소·저장소 · 구·점검 범위·강우 시나리오 조작 · 서버 함수의 기상청 예보 중계, 인증키 비공개',
+    where: [S3, S4] },
   { item: '전달력(서비스의 시각적 서사·발표)', points: 10, question: '데이터로 도시를 설득력 있게 이야기하는가',
+    answer: '담당자용 탭: 예보 → 점검 범위 → 구역 근거 → 현장 → 동별 목록 · 소개 탭: ① 피해 지역부터 ⑦ 한계까지',
     where: [sec('① 호우마다 다른 피해 지역', 's1'), sec('⑥ 강우 시나리오 분석', 's9')] },
 ].map((s) => Object.freeze({ ...s, where: Object.freeze(s.where) })));
 
@@ -327,12 +352,26 @@ function groupTable(rows) {
   return `<table class="course-table">${thead(COLS)}<tbody>${body}</tbody></table>`;
 }
 
-// 평가 기준 표(행 표지 없음: smoke가 세는 요건 행이 아니다)
-const SCORE_COLS = Object.freeze([['item', '항목'], ['points', '배점'], ['question', '평가 질문'], ['where', '확인 위치']]);
+// 평가 기준 표(행 표지 없음: smoke가 세는 요건 행이 아니다). 12-13: 평가 질문 뒤에 이 서비스의 대응(answer) 열
+const SCORE_COLS = Object.freeze([['item', '항목'], ['points', '배점'], ['question', '평가 질문'], ['answer', '이 서비스의 대응'], ['where', '확인 위치']]);
 function scoreTable(items) {
   const body = items.map((s) => `<tr>${td('item', '항목', esc(s.item))}${td('points', '배점', `${esc(s.points)}점`)}`
-    + `${td('question', '평가 질문', esc(s.question))}${td('where', '확인 위치', whereHtml(s.where))}</tr>`).join('');
+    + `${td('question', '평가 질문', esc(s.question))}${td('answer', '이 서비스의 대응', esc(s.answer))}`
+    + `${td('where', '확인 위치', whereHtml(s.where))}</tr>`).join('');
   return `<table class="course-table course-score">${thead(SCORE_COLS)}<tbody>${body}</tbody></table>`;
+}
+
+// 우수 기준 표(12-13): 요건 행 자료 그대로(새 사실 없음). 첫 칸 = 요건 묶음 꼬리표(R2 서비스 구현 꼴) + ask + 원문 줄, 둘째 = plain + 단서, 셋째 = 위치.
+// 칸 class는 요건 표와 같아 열 폭(main.css)을 함께 쓴다. 행 표지 = data-course-excellent(data-course-row는 요건 행 36개만: smoke·시험이 센다)
+const EXCELLENT_COLS = Object.freeze(['ask', 'plain', 'where'].map((k, i) => Object.freeze([k, COURSE_EXCELLENT_HEADS[i]])));
+function excellentTable(rows) {
+  const tag = (r) => { const g = COURSE_GROUPS.find((x) => x.id === r.group); return g ? `<span class="course-tag">${esc(jumpLabel(g))}</span> ` : ''; };
+  const body = rows.map((r) => `<tr data-course-excellent="${esc(r.id)}">`
+    + td('ask', COURSE_EXCELLENT_HEADS[0], `<p class="course-ask">${tag(r)}${esc(r.ask)}</p><p class="course-orig">원문: ${esc(r.criterion)}</p>`)
+    + td('plain', COURSE_EXCELLENT_HEADS[1], `<p class="course-plain">${esc(r.plain)}</p>${r.caveat ? `<p class="course-caveat">단서: ${esc(r.caveat)}</p>` : ''}`)
+    + td('where', COURSE_EXCELLENT_HEADS[2], whereHtml(r.where ?? []))
+    + '</tr>').join('');
+  return `<table class="course-table course-excellent">${thead(EXCELLENT_COLS)}<tbody>${body}</tbody></table>`;
 }
 
 /** 머리 카드 끝 주제 풀이 단추 [주제 id, 글자](풀이 창 개편 Task 3). */
@@ -362,13 +401,15 @@ function headCard() {
 }
 
 /**
- * 수업 대응 절 HTML: 머리 카드(끝에 주제 풀이 단추 4개) → 묶음 이동 단추 → 묶음별 요건 상자(R1–R5, 제출물, 유의사항. R3–R5 머리에 주제 풀이
- * 단추) → 평가 기준 상자. 행마다 data-course-row="<id>". 행이 없는 묶음은 상자·단추 모두 뺀다. 글자는 모두 이스케이프한다.
- * @param {ReadonlyArray<{id: string, group: string, criterion: string, ask: string, plain: string, caveat?: string, where: {label: string, href: string}[]}>} [rows]
+ * 수업 대응 절 HTML(12-13 순서): 머리 카드(끝에 주제 풀이 단추 4개) → 묶음 이동 단추 → 평가 기준 상자 → 우수 기준 상자(level '우수' 행,
+ * 없으면 뺀다) → 묶음별 요건 상자(R1–R5, 제출물, 유의사항. R3–R5 머리에 주제 풀이 단추). 요건 행마다 data-course-row="<id>",
+ * 우수 기준 행마다 data-course-excellent="<id>". 행이 없는 묶음은 상자·단추 모두 뺀다. 글자는 모두 이스케이프한다.
+ * @param {ReadonlyArray<{id: string, group: string, level: string, criterion: string, ask: string, plain: string, caveat?: string, where: {label: string, href: string}[]}>} [rows]
  */
 export function courseHtml(rows = COURSE_ROWS) {
-  const groups = [...COURSE_GROUPS.map((g) => [g, rows.filter((r) => r.group === g.id)]).filter(([, rs]) => rs.length)
-    .map(([g, rs]) => [g, groupTable(rs)]), [COURSE_SCORE_GROUP, scoreTable(COURSE_SCORE)]];
+  const excellent = rows.filter((r) => r.level === '우수');
+  const groups = [[COURSE_SCORE_GROUP, scoreTable(COURSE_SCORE)], ...(excellent.length ? [[COURSE_EXCELLENT_GROUP, excellentTable(excellent)]] : []),
+    ...COURSE_GROUPS.map((g) => [g, rows.filter((r) => r.group === g.id)]).filter(([, rs]) => rs.length).map(([g, rs]) => [g, groupTable(rs)])];
   const nav = '<nav class="course-jump" aria-label="요구 묶음 바로 가기">'
     + groups.map(([g]) => `<button type="button" class="course-jump-btn" data-course-jump="${esc(g.id)}">${esc(jumpLabel(g))}</button>`).join('')
     + '</nav>';
@@ -379,7 +420,7 @@ export function courseHtml(rows = COURSE_ROWS) {
  * 묶음 이동: 그 묶음 상자를 화면 위로 보이고(scrollIntoView) 초점을 옮긴다. 누른 단추에 aria-current="true"(다른 단추는 뗀다).
  * 해시 주소는 바꾸지 않는다(이 사이트의 해시는 절·상태 주소). 움직임 줄이기 설정이면 부드러운 스크롤을 쓰지 않는다.
  * @param {{querySelectorAll: Function}} root 수업 대응 자리([data-course-body])
- * @param {string} id 묶음 id(COURSE_GROUPS id 또는 '평가 기준')
+ * @param {string} id 묶음 id(COURSE_GROUPS id, '평가 기준' 또는 '우수 기준')
  * @returns {object|null} 옮긴 상자, 없는 묶음이면 null(아무것도 하지 않는다)
  */
 export function jumpToGroup(root, id) {

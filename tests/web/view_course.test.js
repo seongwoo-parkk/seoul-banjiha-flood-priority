@@ -11,13 +11,16 @@
 //   수정 1회차 단서(시간 변화·비공개 코드·MAUP·한계 6·11)도 고정
 // - 위치 링크는 이 서비스의 절 해시(#+state.SECTIONS) 또는 공개 저장소 파일(GITHUB로 시작)만. 팀 공유 사이트 주소는 없다
 // - courseHtml: 행마다 data-course-row 하나(smoke가 센다), smoke가 세는 다른 표지가 없다
+// - 12-13 사용자 지시("평가기준과 가점기준은 명확하게 우리가 반영한 부분을 언급하고, 과제 관련 탭에 첫 페이지로"): 첫 화면 = 머리 카드 → 이동 단추 9개 →
+//   평가 기준 상자(이 서비스의 대응 열 추가) → 우수 기준 상자(level '우수' 9행, data-course-excellent) → R1–R5 → 제출물 → 유의사항.
+//   우수 기준 이름과 반영 내용은 보이고, 자기 점수·충족 여부 낱말·개수 집계는 여전히 없다
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { publicFile } from './repo_files.js';
 import {
   GITHUB, COURSE_ROWS, COURSE_GROUPS, COURSE_INTRO, COURSE_SCORE, COURSE_SCORE_GROUP, COURSE_HEADS, COURSE_TOPICS, GROUP_TOPICS, courseHtml, initCourse,
-  jumpToGroup,
+  jumpToGroup, COURSE_EXCELLENT_GROUP, COURSE_EXCELLENT_HEADS,
 } from '../../web/js/view_course.js';
 import { isSlideLine, isFormalLine, s7Html, s8Html, s5Html, s9Html, s6Html } from '../../web/js/view_evidence.js';
 import { SECTIONS } from '../../web/js/state.js';
@@ -25,9 +28,24 @@ import { CODE_RE, INTERNAL_RE } from '../../web/js/labels.js';
 import { esc } from '../../web/js/tablehtml.js';
 
 const GROUPS = ['R1', 'R2', 'R3', 'R4', 'R5', '제출물', '유의사항'];
-const JUMP_LABELS = ['R1 목표 설정', 'R2 서비스 구현', 'R3 지표', 'R4 공간분석', 'R5 예측 모형', '제출물', '유의사항', '평가 기준'];
+// 12-13 사용자 지시: 평가 기준·우수 기준이 맨 앞
+const FRONT = ['평가 기준', '우수 기준'];
+const JUMP_LABELS = ['평가 기준', '우수 기준', 'R1 목표 설정', 'R2 서비스 구현', 'R3 지표', 'R4 공간분석', 'R5 예측 모형', '제출물', '유의사항'];
+const EXCELLENT_IDS = ['R2-5', 'R2-6', 'R2-7', 'R3-3', 'R4-4', 'R4-5', 'R4-6', 'R5-7', 'R5-8'];
+const EXCELLENT_ROWS = COURSE_ROWS.filter((r) => r.level === '우수');
+// 평가 기준 "이 서비스의 대응"(브리프 course-first-brief.md 글자 그대로)
+const ANSWERS = [
+  '주 유형 = 실무 문제 해결형(과제 유형 B) · 대상자 = 반지하 침수 대응 의사결정 담당자 · 결정 = 비 오기 전 구역 점검·연락 순서',
+  '새 지표 = 입지계수(LQ) 변형 · 구역 값 = 서울 평균 대비 배수 · 지표 카드 8장: 정의식·공간 단위·시점·출처',
+  '분석 좌표계(EPSG:5179) · 공간조인·반경 500m·침수흔적 거리 · 단위 비교(MAUP)·예측 오차 군집 검정(LISA)',
+  '기준 통계 모형·AI 모형 비교 · 구 단위 묶음 교차검증과 학습 밖 2025년 호우 시험 · 성능과 한계 공개(⑤·⑦)',
+  '로그인 없는 공개 주소·저장소 · 구·점검 범위·강우 시나리오 조작 · 서버 함수의 기상청 예보 중계, 인증키 비공개',
+  '담당자용 탭: 예보 → 점검 범위 → 구역 근거 → 현장 → 동별 목록 · 소개 탭: ① 피해 지역부터 ⑦ 한계까지',
+];
 const count = (s, needle) => s.split(needle).length - 1;
 const allWhere = [...COURSE_ROWS.flatMap((r) => r.where), ...COURSE_SCORE.flatMap((r) => r.where)];
+// 화면의 위치 링크 전부: 우수 기준 표는 해당 요건 행의 확인 위치를 한 번 더 보인다
+const shownWhere = [...COURSE_SCORE.flatMap((r) => r.where), ...EXCELLENT_ROWS.flatMap((r) => r.where), ...COURSE_ROWS.flatMap((r) => r.where)];
 const byId = (id) => {
   const r = COURSE_ROWS.find((x) => x.id === id);
   assert.ok(r, id);
@@ -48,7 +66,13 @@ const NEW_TEXTS = [
   ...COURSE_GROUPS.flatMap((g) => [g.name, g.lead]), COURSE_SCORE_GROUP.name, COURSE_SCORE_GROUP.lead,
   COURSE_INTRO.lead, COURSE_INTRO.task, ...COURSE_INTRO.facts.flat(), COURSE_INTRO.note,
   '주제 풀이', ...COURSE_TOPICS.map(([, label]) => label), // 주제 풀이 단추(풀이 창 개편 Task 3)
+  // 12-13: 평가 기준 대응 열(머리·answer 6줄)과 우수 기준 상자(이름·lead·표 머리)
+  '이 서비스의 대응', ...COURSE_SCORE.map((s) => s.answer), COURSE_EXCELLENT_GROUP.name, COURSE_EXCELLENT_GROUP.lead, ...COURSE_EXCELLENT_HEADS,
 ];
+// 12-13 사용자 지시: 과제가 정한 기준 이름(최소 기준·우수 기준)은 보인다. 그 밖의 최소·우수(칩·열·자기 평가)는 여전히 없다
+const withoutCriterionNames = (t) => t.replaceAll('최소 기준', '').replaceAll('우수 기준', '');
+// 자기 평가 낱말(브리프 시험 g): 충족 여부·완료·달성·만점·점수 획득
+const SELF_WORDS = /충족|미충족|완료|달성|만점|점수 획득/;
 // 전문 용어(설명 계획 Task 6): 괄호 풀이 없이 금지 = 쉬운 우리말 이름 뒤 괄호 안에서만
 const TECH = ['AUC', 'SHAP', 'LISA', 'Moran', 'MAUP', 'GroupKFold', 'LightGBM', 'EPSG', 'IDW', 'FABDEM', '로그 오즈', '섀플리'];
 /** 괄호 풀이 없이 쓴 전문 용어 목록: 감싸는 여는 괄호가 없거나, 그 괄호 바로 앞이 풀이 글자가 아니면(줄 처음·공백·가운뎃점·괄호) 걸린다. */
@@ -125,11 +149,17 @@ test('B layout: one 3-column table per group with the exact heads, rows in order
   assert.equal(total, COURSE_ROWS.length);
   // 묶음 상자 = 묶음 이동 단추의 목적지(제목·요약 줄), 표는 그 안. R3·R4·R5 머리 끝(</p> 뒤, 머리 div 마지막 자식)에만 주제 풀이 단추(감사 I4)
   const TOPIC_OF = { R3: 'topic-index', R4: 'topic-spatial', R5: 'topic-ai' };
+  // 제목 순번: 1 = 평가 기준, 2 = 우수 기준, 3부터 요건 묶음(12-13 순서)
   for (const [i, g] of COURSE_GROUPS.entries()) {
     const title = g.id.startsWith('R') ? `${g.id} · ${g.name}` : g.name;
     const topic = TOPIC_OF[g.id] ? `<button type="button" class="topic-btn" data-term="${TOPIC_OF[g.id]}" aria-haspopup="dialog">주제 풀이</button>` : '';
+    const n = i + 1 + FRONT.length;
+    assert.ok(h.includes(`<section class="course-group" data-course-group="${esc(g.id)}" tabindex="-1" aria-labelledby="course-h-${n}">`
+      + `<div class="course-group-head"><h2 id="course-h-${n}">${esc(title)}</h2><p class="course-group-lead">${esc(g.lead)}</p>${topic}</div>`), g.id);
+  }
+  for (const [i, g] of [COURSE_SCORE_GROUP, COURSE_EXCELLENT_GROUP].entries()) {
     assert.ok(h.includes(`<section class="course-group" data-course-group="${esc(g.id)}" tabindex="-1" aria-labelledby="course-h-${i + 1}">`
-      + `<div class="course-group-head"><h2 id="course-h-${i + 1}">${esc(title)}</h2><p class="course-group-lead">${esc(g.lead)}</p>${topic}</div>`), g.id);
+      + `<div class="course-group-head"><h2 id="course-h-${i + 1}">${esc(g.name)}</h2><p class="course-group-lead">${esc(g.lead)}</p></div>`), g.id);
   }
 });
 
@@ -146,14 +176,19 @@ test('each requirement cell: the plain summary, then the escaped original senten
   }
   // 대응 문장 원문(response, 사실 확인 근거)과 기준 구분(level)은 화면에 없다
   for (const r of COURSE_ROWS) if (r.response !== r.plain) assert.ok(!h.includes(esc(r.response)), r.id);
-  assert.equal(count(h, 'class="course-caveat"'), COURSE_ROWS.filter((r) => r.caveat).length);
+  // 단서 줄: 요건 행 + 우수 기준 표가 다시 보이는 우수 행의 단서
+  assert.equal(count(h, 'class="course-caveat"'), COURSE_ROWS.filter((r) => r.caveat).length + EXCELLENT_ROWS.filter((r) => r.caveat).length);
 });
 
-// 사용자 결정(2026-12-12): 얼마나 잘했는지 스스로 평가하지 않는다 — 최소·우수 칩·열·개수, 충족 여부 낱말 없음(과제 원문 줄 밖 화면 글자 전부)
-test('no self-assessment: no 최소·우수·충족·미충족 or status words outside the original lines, no level column or counts', () => {
+// 사용자 결정(2026-12-12): 얼마나 잘했는지 스스로 평가하지 않는다 — 최소·우수 칩·열·개수, 충족 여부 낱말 없음(과제 원문 줄 밖 화면 글자 전부).
+// 12-13 사용자 지시로 과제의 기준 이름(최소 기준·우수 기준)만 보인다(우수 기준 상자 이름·lead·표 머리)
+test('no self-assessment: no 최소·우수·충족·미충족 or status words outside the original lines and criterion names, no level column or counts', () => {
   const h = courseHtml();
-  const text = visible(withoutOrig(h)).replace('자료별 이용 조건·확인 상태', ''); // 라이선스 행의 "확인 상태"(자료별 이용 조건 확인 여부)만 뺀다
+  const text = withoutCriterionNames(visible(withoutOrig(h)).replace('자료별 이용 조건·확인 상태', '')); // 라이선스 행의 "확인 상태"(자료별 이용 조건 확인 여부)만 뺀다
   assert.doesNotMatch(text, /최소|우수|충족|미충족|상태|미구현|준비 중|부분 =|Part 2|우리 점수|자체 점수|예상 점수|득점/);
+  assert.doesNotMatch(visible(withoutOrig(h)), SELF_WORDS);
+  // 기준 이름은 실제로 화면에 있다(위 제외가 빈 일을 하지 않는다)
+  assert.ok(visible(h).includes('최소 기준') && visible(h).includes('우수 기준'));
   assert.ok(!h.includes('col-level') && !h.includes('course-status') && !h.includes('data-status'));
   for (const r of COURSE_ROWS) assert.ok(!Object.hasOwn(r, 'status'), r.id);
   // 원문 줄에는 과제 문장이 그대로 있다(최소·우수 낱말은 원래 원문에도 없다)
@@ -167,7 +202,8 @@ test('new screen text: formal noun style, no colloquial forms, no internal codes
     assert.ok(isFormalLine(t), t);
     assert.doesNotMatch(t, /무엇을 돕나|누구를 위해|해요|거예요/, t);
     assert.doesNotMatch(t, INTERNAL_RE, t);
-    assert.doesNotMatch(t, /최소|우수|충족|미충족|때문/, t);
+    assert.doesNotMatch(withoutCriterionNames(t), /최소|우수|충족|미충족|때문/, t);
+    assert.doesNotMatch(t, SELF_WORDS, t);
     assert.ok(!t.replaceAll('침수 확률 아님', '').includes('침수 확률'), t);
   }
   // 자체 확인: 구어체 꼴은 공용 검사(isFormalLine)나 금지 목록에 걸린다
@@ -189,6 +225,15 @@ test('length: ask and plain stay within three " · " phrases and 80 characters (
       assert.ok(phrases(s).length <= 3, `${r.id} ${k}: ${s}`);
     }
     assert.ok(r.caveat === '' || typeof r.caveat === 'string', r.id);
+  }
+  // 12-13: 평가 기준 대응 6줄도 같은 규칙(브리프 5, 예외 없음)
+  for (const s of COURSE_SCORE.map((x) => x.answer)) {
+    assert.ok(s.length <= 80, `${s.length}: ${s}`);
+    assert.ok(phrases(s).length <= 3, s);
+  }
+  // 새 lead 둘(평가 기준·우수 기준)과 머리 카드 lead도 구절 3개 이하·80자 이하
+  for (const s of [COURSE_SCORE_GROUP.lead, COURSE_EXCELLENT_GROUP.lead, COURSE_INTRO.lead]) {
+    assert.ok(s.length <= 80 && phrases(s).length <= 3, `${s.length}: ${s}`);
   }
 });
 
@@ -253,21 +298,24 @@ test('header card: what the tab is, service type, 대상자 = 의사결정 담�
   assert.ok(card.includes('<div><dt>서비스 주소</dt><dd>https://seoul-banjiha-flood-priority.pages.dev/</dd></div>'));
   assert.ok(card.includes('<div><dt>공개 저장소</dt><dd>github.com/seongwoo-parkk/seoul-banjiha-flood-priority</dd></div>'));
   assert.ok(card.includes(`<p class="course-note">${esc(COURSE_INTRO.note)}</p>`));
-  // "담당자"가 대상 인물을 가리키는 새 문구는 모두 "의사결정 담당자"(탭 이름 "담당자용"만 예외)
+  // "담당자"가 대상 인물을 가리키는 새 문구는 모두 "의사결정 담당자"(탭 이름 "담당자용"만 예외). 평가 기준 대응 6줄 포함(NEW_TEXTS)
   for (const t of NEW_TEXTS) assert.ok(!t.replaceAll('의사결정 담당자', '').replaceAll('담당자용', '').includes('담당자'), t);
+  // 머리 카드 lead(12-13 브리프 4)
+  assert.equal(COURSE_INTRO.lead, '과제 평가 기준·우수 기준과 이 서비스의 대응, 요구사항별 확인 위치');
   assert.equal(byId('R1-2').plain, '대상자 = 구청·동 주민센터 반지하 침수 대응 의사결정 담당자');
 });
 
-test('group jump: eight <button>s in order, each targets a group box that stays in the DOM (no hash links)', () => {
+// 12-13 사용자 지시: 평가 기준 · 우수 기준이 맨 앞. 단추 = 기존 8개 + 우수 기준 = 9개(브리프 본문의 "10개"는 같은 브리프 목록으로 세면 9개, 보고서에 적음)
+test('group jump: nine <button>s in order (평가 기준, 우수 기준, then R1 … 유의사항), each targets a group box that stays in the DOM (no hash links)', () => {
   const h = courseHtml();
   const nav = h.slice(h.indexOf('<nav class="course-jump"'), h.indexOf('</nav>') + '</nav>'.length);
   assert.ok(nav.startsWith('<nav class="course-jump" aria-label="요구 묶음 바로 가기">'));
   const buttons = [...nav.matchAll(/<button type="button" class="course-jump-btn" data-course-jump="([^"]+)">([^<]+)<\/button>/g)];
   assert.deepEqual(buttons.map((m) => m[2]), JUMP_LABELS);
-  assert.equal(count(nav, '<button'), 8);
+  assert.equal(count(nav, '<button'), 9);
   assert.ok(!nav.includes('<a ') && !nav.includes('href='));
   for (const [, target] of buttons) assert.equal(count(h, `data-course-group="${target}" tabindex="-1"`), 1, target);
-  assert.deepEqual(buttons.map((m) => m[1]), [...GROUPS, '평가 기준'].map(esc));
+  assert.deepEqual(buttons.map((m) => m[1]), [...FRONT, ...GROUPS].map(esc));
 });
 
 // 누르면 그 묶음 상자로 scrollIntoView + 초점(상자는 tabindex=-1), 누른 단추에 aria-current. 해시 주소는 바꾸지 않는다
@@ -327,26 +375,61 @@ test('initCourse fills the [data-course-body] slot once with courseHtml() and wi
   assert.equal(plain.innerHTML, courseHtml());
 });
 
-// 평가 기준(과제 안내 6장): 항목 · 배점(과제가 정한 값) · 평가 질문 · 확인 위치. 우리 점수 없음
-test('the evaluation table follows the assignment: six items, 100 points, four columns, no score of ours', () => {
+// 평가 기준(과제 안내 6장): 항목 · 배점(과제가 정한 값) · 평가 질문 · 이 서비스의 대응(12-13) · 확인 위치. 우리 점수 없음
+test('the evaluation table follows the assignment: six items, 100 points, five columns with our answer, no score of ours', () => {
   assert.deepEqual(COURSE_SCORE.map((s) => s.points), [15, 20, 20, 15, 20, 10]);
   assert.equal(COURSE_SCORE.reduce((a, s) => a + s.points, 0), 100);
   assert.ok(COURSE_SCORE.every((s) => s.where.length > 0));
+  assert.deepEqual(COURSE_SCORE.map((s) => s.answer), ANSWERS);
+  // R3 구역 값의 분모 = 서울 전체 평균(flow.js ③-7 "구역 값 = 구역 안 반지하 주택 필지의 예측값 평균 ÷ 서울 전체 평균(60mm 같은 비)")
+  const r3 = COURSE_SCORE.find((s) => s.item === 'R3 지표').answer;
+  assert.ok(r3.includes('구역 값 = 서울 평균 대비 배수') && !r3.includes('구 평균 대비'), r3);
+  assert.ok(readFileSync(new URL('../../web/js/flow.js', import.meta.url), 'utf8')
+    .includes("'구역 값 = 구역 안 반지하 주택 필지의 예측값 평균 ÷ 서울 전체 평균(60mm 같은 비)'"));
+  assert.equal(COURSE_SCORE_GROUP.lead, '배점·평가 질문 = 과제 안내 원문(합계 100점) · 이 서비스의 대응 = 질문별 핵심 한 줄 · 확인 위치 = 근거 화면');
   const h = courseHtml();
   const box = h.slice(h.indexOf('data-course-group="평가 기준"'));
   const t = box.slice(box.indexOf('<table class="course-table course-score">'), box.indexOf('</table>'));
-  assert.deepEqual([...t.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((x) => x[1]), ['항목', '배점', '평가 질문', '확인 위치']);
+  assert.deepEqual([...t.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((x) => x[1]), ['항목', '배점', '평가 질문', '이 서비스의 대응', '확인 위치']);
   const rows = t.split('<tr><td').slice(1);
   assert.equal(rows.length, 6);
   rows.forEach((tr, i) => {
     const s = COURSE_SCORE[i];
     assert.ok(tr.startsWith(` class="col-item" data-label="항목">${esc(s.item)}</td><td class="col-points" data-label="배점">${s.points}점</td>`
-      + `<td class="col-question" data-label="평가 질문">${esc(s.question)}</td><td class="col-where" data-label="확인 위치">`), s.item);
+      + `<td class="col-question" data-label="평가 질문">${esc(s.question)}</td>`
+      + `<td class="col-answer" data-label="이 서비스의 대응">${esc(ANSWERS[i])}</td><td class="col-where" data-label="확인 위치">`), s.item);
   });
   assert.ok(!t.includes('data-course-row')); // smoke가 세는 요건 행이 아니다
   // 항목·평가 질문 = 과제 안내 6장 글자 그대로(우리 글이 아니다)
   assert.deepEqual(COURSE_SCORE.map((s) => s.item), ['R1 목표 설정과 문제 정의', 'R3 지표', 'R4 공간분석', 'R5 머신러닝 예측', 'R2 서비스 구현',
     '전달력(서비스의 시각적 서사·발표)']);
+});
+
+// 12-13 사용자 지시(가점 기준 = 과제 안내의 우수 기준): 우수 기준 9행과 이 서비스의 반영. 칸 내용 = 요건 행 자료 그대로(새 사실 없음)
+test('the excellence box lists the nine 우수 rows in order with the same ask, criterion, plain, caveat and locations', () => {
+  assert.deepEqual(EXCELLENT_ROWS.map((r) => r.id), EXCELLENT_IDS);
+  assert.deepEqual(COURSE_EXCELLENT_GROUP, { id: '우수 기준', name: '우수 기준',
+    lead: '과제 안내: 최소 기준 = 감점 없이 통과하는 선, 우수 기준 = 높은 점수를 받기 위한 방향 · 우수 기준 9개와 이 서비스의 반영' });
+  assert.deepEqual(COURSE_EXCELLENT_HEADS, ['우수 기준', '이 서비스의 반영', '확인 위치']);
+  const h = courseHtml();
+  const box = h.slice(h.indexOf('<section class="course-group" data-course-group="우수 기준"'));
+  const t = box.slice(box.indexOf('<table'), box.indexOf('</table>'));
+  assert.ok(t.startsWith('<table class="course-table course-excellent">'), t.slice(0, 80));
+  assert.deepEqual([...t.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((x) => x[1]), COURSE_EXCELLENT_HEADS);
+  assert.deepEqual([...t.matchAll(/<tr data-course-excellent="([^"]+)">/g)].map((x) => x[1]), EXCELLENT_IDS);
+  assert.equal(count(h, 'data-course-excellent='), 9);
+  assert.ok(!t.includes('data-course-row')); // smoke·시험이 세는 요건 행(36개)이 아니다
+  const trs = t.split('<tr data-course-excellent=').slice(1);
+  const name = (id) => { const g = COURSE_GROUPS.find((x) => x.id === id); return `${g.id} ${g.name}`; };
+  trs.forEach((tr, i) => {
+    const r = EXCELLENT_ROWS[i];
+    const caveat = r.caveat ? `<p class="course-caveat">단서: ${esc(r.caveat)}</p>` : '';
+    assert.ok(tr.startsWith(`"${esc(r.id)}"><td class="col-ask" data-label="우수 기준"><p class="course-ask"><span class="course-tag">${esc(name(r.group))}</span> `
+      + `${esc(r.ask)}</p><p class="course-orig">원문: ${esc(r.criterion)}</p></td>`
+      + `<td class="col-plain" data-label="이 서비스의 반영"><p class="course-plain">${esc(r.plain)}</p>${caveat}</td>`
+      + `<td class="col-where" data-label="확인 위치"><ul class="course-where">`), r.id);
+    assert.equal(count(tr, '<li>'), r.where.length, r.id);
+  });
 });
 
 // 예보 Task 7(설계 6.4, 컨트롤러 판정 2): 백엔드 = Pages Functions가 기상청 예보를 중계, 키는 서버 비밀값에만, 순위 계산은 브라우저.
@@ -565,25 +648,31 @@ test('no team share-site address anywhere in the course tab: only the public ser
   assert.doesNotMatch(all, /workers\.dev|github\.io|netlify|vercel/);
 });
 
-test('courseHtml: header card, jump nav, one box per group and the evaluation box, in that order', () => {
+// 12-13 사용자 지시: 머리 카드 → 이동 단추 → 평가 기준 → 우수 기준 → R1–R5 → 제출물 → 유의사항
+test('courseHtml: header card, jump nav, the evaluation box, the excellence box, then one box per group, in that order', () => {
   const h = courseHtml();
   assert.ok(h.startsWith('<div class="course">'));
   const at = (s) => h.indexOf(s);
   assert.ok(at('<section class="course-head"') >= 0);
   assert.ok(at('<section class="course-head"') < at('<nav class="course-jump"'));
   let prev = at('<nav class="course-jump"');
-  for (const g of [...GROUPS, '평가 기준']) {
+  for (const g of [...FRONT, ...GROUPS]) {
     const i = at(`<section class="course-group" data-course-group="${esc(g)}"`);
     assert.ok(i > prev, g);
     prev = i;
   }
-  assert.equal(count(h, '<section class="course-group"'), GROUPS.length + 1);
+  assert.equal(count(h, '<section class="course-group"'), GROUPS.length + 2);
+  // 머리 카드 다음 첫 묶음 상자 = 평가 기준, 둘째 = 우수 기준
+  const boxes = [...h.matchAll(/<section class="course-group" data-course-group="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(boxes.slice(0, 2), FRONT);
+  assert.equal(count(h, 'data-course-row'), 36);
 });
 
 test('courseHtml links: in-page links keep the current state (data-goto), repository links open a new tab', () => {
   const h = courseHtml();
   const links = [...h.matchAll(/<a ([^>]*)>/g)].map((m) => m[1]);
-  assert.equal(links.length, allWhere.length);
+  assert.equal(links.length, shownWhere.length); // 우수 기준 표가 우수 행의 위치 링크를 한 번 더 보인다
+  assert.deepEqual(links.map((a) => a.match(/href="([^"]*)"/)[1]), shownWhere.map((w) => esc(w.href)));
   for (const a of links) {
     const href = a.match(/href="([^"]*)"/)?.[1];
     assert.ok(href, a);
@@ -613,10 +702,17 @@ test('courseHtml escapes the text it is given', () => {
   assert.ok(h.includes('&lt;b&gt;a&lt;/b&gt;') && h.includes('x &amp; &quot;y&quot;') && h.includes('p&lt;') && h.includes('단서: c&gt;') && h.includes('l&lt;'));
   assert.ok(!h.includes('<b>a</b>'));
   assert.equal(count(h, 'data-course-row'), 1);
-  // 행이 없는 묶음은 상자·이동 단추 모두 없다(평가 기준은 늘 있다). 주제 풀이 단추는 머리 카드 4개뿐(R3–R5 묶음 상자가 없다)
+  // 행이 없는 묶음은 상자·이동 단추 모두 없다(평가 기준은 늘 있다, 우수 행이 없으면 우수 기준 상자도 없다). 주제 풀이 단추는 머리 카드 4개뿐(R3–R5 묶음 상자가 없다)
   assert.equal(count(h, '<section class="course-group"'), 2);
   assert.equal(count(h, 'class="course-jump-btn"'), 2);
   assert.equal(count(h, 'class="topic-btn"'), 4);
+  assert.ok(!h.includes('data-course-group="우수 기준"'));
+  // 우수 행이 하나라도 있으면 우수 기준 상자가 생기고 그 칸도 이스케이프한다
+  const h2 = courseHtml([{ id: 'R2-1', group: 'R2', level: '우수', criterion: '<i>c</i>', response: 'r', ask: 'a<', plain: 'p&', caveat: '',
+    where: [{ label: 'l', href: '#s3' }] }]);
+  assert.equal(count(h2, '<section class="course-group"'), 3);
+  assert.ok(h2.includes('<tr data-course-excellent="R2-1"><td class="col-ask" data-label="우수 기준"><p class="course-ask"><span class="course-tag">R2 서비스 구현</span> a&lt;</p>'));
+  assert.ok(!h2.includes('<i>c</i>') && h2.includes('p&amp;'));
 });
 
 // 주제 풀이(풀이 창 개편 Task 3): 머리 카드 끝 단추 4개(사용 데이터 · 지표 · 공간분석 · AI 학습), R3·R4·R5 묶음 머리에 "주제 풀이" 하나씩.
@@ -633,7 +729,7 @@ test('topic buttons: four at the end of the header card, one "주제 풀이" in 
   // 묶음 머리: R3 → 지표, R4 → 공간분석, R5 → AI 학습. 다른 묶음(R1·R2·제출물·유의사항·평가 기준) 머리에는 없다
   assert.deepEqual(GROUP_TOPICS, { R3: 'topic-index', R4: 'topic-spatial', R5: 'topic-ai' });
   const heads = [...h.matchAll(/<section class="course-group" data-course-group="([^"]+)"[^>]*><div class="course-group-head">([\s\S]*?)<\/div>/g)];
-  assert.equal(heads.length, GROUPS.length + 1);
+  assert.equal(heads.length, GROUPS.length + 2);
   for (const [, g, head] of heads) {
     const id = GROUP_TOPICS[g];
     if (id) assert.ok(head.endsWith(`</p>${btn(id, '주제 풀이')}`), `${g}: ${head}`);
@@ -719,6 +815,9 @@ test('main.css: B-variant tokens for the course tab and stacked cells at 900px o
   assert.match(block, /#s11 \.course-group-head \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/);
   assert.match(block, /#s11 \.course-group-head > :not\(\.topic-btn\) \{ grid-column: 1; \}/);
   assert.match(block, /#s11 \.course-group-head > \.topic-btn \{[^}]*grid-column: 2;[^}]*grid-row: 1;/);
+  // 12-13: 평가 기준 대응 열 폭, 우수 기준 표의 요건 꼬리표
+  assert.match(block, /#s11 \.course-score th\.col-answer \{ width: \d+%; \}/);
+  assert.match(block, /#s11 \.course-tag \{[^}]*\}/);
   const narrow = css.slice(css.indexOf('@media (max-width: 900px)'));
   assert.match(narrow, /#s11 \.course-table td::before \{[^}]*content: attr\(data-label\)/);
   assert.match(narrow, /#s11 \.course-table thead \{ display: none; \}/);
